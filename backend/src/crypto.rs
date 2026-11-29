@@ -12,13 +12,16 @@ use aes_gcm::{
 const PREFIX: &str = "enc:v1:";
 static KEY: OnceLock<Option<Aes256Gcm>> = OnceLock::new();
 
+/// A cipher from a 64-hex-character key (as made by `kanban gen-key`).
+pub fn cipher(hex_key: &str) -> anyhow::Result<Aes256Gcm> {
+    let bytes = hex::decode(hex_key.trim()).map_err(|_| anyhow::anyhow!("SECRET_KEY must be 64 hex characters (run `kanban gen-key`)"))?;
+    anyhow::ensure!(bytes.len() == 32, "SECRET_KEY must be 64 hex characters (run `kanban gen-key`)");
+    Aes256Gcm::new_from_slice(&bytes).map_err(|_| anyhow::anyhow!("bad SECRET_KEY"))
+}
+
 pub fn init(hex_key: Option<&str>) -> anyhow::Result<()> {
     let cipher = match hex_key.map(str::trim).filter(|k| !k.is_empty()) {
-        Some(k) => {
-            let bytes = hex::decode(k).map_err(|_| anyhow::anyhow!("SECRET_KEY must be 64 hex characters (run `kanban gen-key`)"))?;
-            anyhow::ensure!(bytes.len() == 32, "SECRET_KEY must be 64 hex characters (run `kanban gen-key`)");
-            Some(Aes256Gcm::new_from_slice(&bytes).map_err(|_| anyhow::anyhow!("bad SECRET_KEY"))?)
-        }
+        Some(k) => Some(cipher(k)?),
         None => {
             tracing::warn!("SECRET_KEY is not set: SMTP password, webhook secrets and 2FA secrets are stored unencrypted");
             None
@@ -45,6 +48,11 @@ pub fn is_sealed(v: &str) -> bool {
 /// Encrypts (no-op without a key, for empty values, or if already encrypted).
 pub fn seal(plain: &str) -> String {
     let Some(Some(c)) = KEY.get() else { return plain.to_string() };
+    seal_with(c, plain)
+}
+
+/// `seal` with an explicit key (used by `kanban rekey`, which holds two keys at once).
+pub fn seal_with(c: &Aes256Gcm, plain: &str) -> String {
     if plain.is_empty() || is_sealed(plain) {
         return plain.to_string();
     }
@@ -56,8 +64,16 @@ pub fn seal(plain: &str) -> String {
 
 /// Decrypts a stored value; plain (old) values come back unchanged.
 pub fn open(stored: &str) -> anyhow::Result<String> {
-    let Some(hexed) = stored.strip_prefix(PREFIX) else { return Ok(stored.to_string()) };
+    if !is_sealed(stored) {
+        return Ok(stored.to_string());
+    }
     let Some(Some(c)) = KEY.get() else { anyhow::bail!("an encrypted secret needs SECRET_KEY") };
+    open_with(c, stored)
+}
+
+/// `open` with an explicit key.
+pub fn open_with(c: &Aes256Gcm, stored: &str) -> anyhow::Result<String> {
+    let Some(hexed) = stored.strip_prefix(PREFIX) else { return Ok(stored.to_string()) };
     let raw = hex::decode(hexed)?;
     anyhow::ensure!(raw.len() > 12, "bad encrypted value");
     let nonce: [u8; 12] = raw[..12].try_into()?;

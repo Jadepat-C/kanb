@@ -10,6 +10,7 @@ import { errorText, setLocale } from '../lib/i18n'
 import { isDark, setTheme } from '../lib/prefs'
 import type { User } from '../lib/types'
 import { SsoButtons, ssoLabels, useSsoError, type SsoInfo } from './Sso'
+import { StandbyBanner } from '../components/StandbyBanner'
 
 export function Login() {
   const { t, i18n } = useTranslation()
@@ -67,143 +68,146 @@ export function Login() {
   }
 
   return (
-    <div className="flex min-h-full items-center justify-center p-4">
-      <div className="absolute right-4 top-4 flex gap-1">
-        <Button variant="ghost" size="sm" onClick={() => setLocale(i18n.language === 'th' ? 'en' : 'th')}>
-          <Languages size={15} /> {i18n.language === 'th' ? 'ไทย' : 'EN'}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setTheme(isDark() ? 'light' : 'dark')
-            force((x) => x + 1)
-          }}
-        >
-          {isDark() ? <Sun size={15} /> : <Moon size={15} />}
-        </Button>
-      </div>
-      {options.data?.needs_setup ? (
-        <FirstRun />
-      ) : (
-        <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-surface p-6 shadow-sm">
-          <div className="flex items-center gap-3">
-            <img src="/favicon.svg" alt="" className="h-9 w-9" />
-            <div>
-              <h1 className="text-lg font-semibold">{t('app.name')}</h1>
-              <p className="text-sm text-muted">{t('auth.welcome')}</p>
-            </div>
-          </div>
-          {ticket ? (
-            <>
-              <p className="text-sm">{useRecovery ? t('twofa.loginRecoveryHint') : t('twofa.loginHint')}</p>
-              <Field label={useRecovery ? t('twofa.recoveryCode') : t('twofa.code')}>
-                {useRecovery ? (
-                  <Input
-                    key="rc"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    autoFocus
-                    autoComplete="off"
-                    placeholder="xxxx-xxxx"
-                    className="font-mono"
-                    required
-                  />
-                ) : (
-                  <Input
-                    key="otp"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    autoFocus
-                    placeholder="123456"
-                    className="text-center font-mono text-lg tracking-[0.4em]"
-                    required
-                  />
-                )}
-              </Field>
-              {err && <p className="text-sm text-red-600">{err}</p>}
-              <Button variant="primary" className="w-full" disabled={busy || (!useRecovery && code.length !== 6)}>
-                {t('twofa.verify')}
-              </Button>
-              <div className="flex justify-between text-sm">
-                <button
-                  type="button"
-                  className="text-accent hover:underline cursor-pointer"
-                  onClick={() => (setUseRecovery(!useRecovery), setCode(''), setErr(''))}
-                >
-                  {useRecovery ? t('twofa.useApp') : t('twofa.useRecovery')}
-                </button>
-                <button
-                  type="button"
-                  className="text-muted hover:underline cursor-pointer"
-                  onClick={() => (setTicket(null), setPassword(''), setErr(''), setUseRecovery(false))}
-                >
-                  {t('common.back')}
-                </button>
+    <div className="flex min-h-full flex-col">
+      <StandbyBanner className="pr-28" />
+      <div className="flex flex-1 items-center justify-center p-4">
+        <div className="absolute right-4 top-4 flex gap-1">
+          <Button variant="ghost" size="sm" onClick={() => setLocale(i18n.language === 'th' ? 'en' : 'th')}>
+            <Languages size={15} /> {i18n.language === 'th' ? 'ไทย' : 'EN'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setTheme(isDark() ? 'light' : 'dark')
+              force((x) => x + 1)
+            }}
+          >
+            {isDark() ? <Sun size={15} /> : <Moon size={15} />}
+          </Button>
+        </div>
+        {options.data?.needs_setup ? (
+          <FirstRun />
+        ) : (
+          <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-surface p-6 shadow-sm">
+            <div className="flex items-center gap-3">
+              <img src="/favicon.svg" alt="" className="h-9 w-9" />
+              <div>
+                <h1 className="text-lg font-semibold">{t('app.name')}</h1>
+                <p className="text-sm text-muted">{t('auth.welcome')}</p>
               </div>
-              <p className="text-xs text-muted">{t('twofa.lostPhone')}</p>
-            </>
-          ) : (
-            <>
-              {ssoErr && <p className="rounded-md bg-red-500/10 p-2.5 text-sm text-red-700 dark:text-red-400">{ssoErr}</p>}
-              {sso && (
-                <>
-                  <SsoButtons info={sso} />
-                  {sso.required ? (
-                    <>
-                      <p className="text-center text-xs text-muted">{t('sso.requiredHint')}</p>
-                      {!passwordOpen && (
-                        <button type="button" className="block w-full text-center text-xs text-muted hover:underline cursor-pointer" onClick={() => setPasswordOpen(true)}>
-                          {t('sso.passwordToggle')}
-                        </button>
-                      )}
-                    </>
+            </div>
+            {ticket ? (
+              <>
+                <p className="text-sm">{useRecovery ? t('twofa.loginRecoveryHint') : t('twofa.loginHint')}</p>
+                <Field label={useRecovery ? t('twofa.recoveryCode') : t('twofa.code')}>
+                  {useRecovery ? (
+                    <Input
+                      key="rc"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      autoFocus
+                      autoComplete="off"
+                      placeholder="xxxx-xxxx"
+                      className="font-mono"
+                      required
+                    />
                   ) : (
-                    <div className="flex items-center gap-3 text-xs text-muted">
-                      <span className="h-px flex-1 bg-[var(--border)]" />
-                      {t('sso.or')}
-                      <span className="h-px flex-1 bg-[var(--border)]" />
-                    </div>
+                    <Input
+                      key="otp"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      autoFocus
+                      placeholder="123456"
+                      className="text-center font-mono text-lg tracking-[0.4em]"
+                      required
+                    />
                   )}
-                </>
-              )}
-              {showPassword && (
-                <>
-                  <Field label={t('auth.usernameOrEmail')}>
-                    <Input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus={!sso || passwordOpen} autoComplete="username" required />
-                  </Field>
-                  <Field label={t('auth.password')}>
-                    <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
-                  </Field>
-                  {err && <p className="text-sm text-red-600">{err}</p>}
-                  <Button variant="primary" className="w-full" disabled={busy}>
-                    {t('auth.signIn')}
-                  </Button>
-                </>
-              )}
-            </>
-          )}
-          {!ticket && showPassword && options.data?.email_enabled && (
-            <Link to="/forgot-password" className="block text-center text-sm text-accent hover:underline">
-              {t('auth.forgot')}
-            </Link>
-          )}
-          {options.data?.signup && sso?.required ? (
-            <p className="text-center text-xs text-muted">{t('sso.signupHint', { label: ssoLabels(sso) })}</p>
-          ) : options.data?.signup ? (
-            <p className="text-center text-sm text-muted">
-              {t('signup.noAccount')}{' '}
-              <Link to="/register" className="text-accent hover:underline">
-                {t('signup.create')}
+                </Field>
+                {err && <p className="text-sm text-red-600">{err}</p>}
+                <Button variant="primary" className="w-full" disabled={busy || (!useRecovery && code.length !== 6)}>
+                  {t('twofa.verify')}
+                </Button>
+                <div className="flex justify-between text-sm">
+                  <button
+                    type="button"
+                    className="text-accent hover:underline cursor-pointer"
+                    onClick={() => (setUseRecovery(!useRecovery), setCode(''), setErr(''))}
+                  >
+                    {useRecovery ? t('twofa.useApp') : t('twofa.useRecovery')}
+                  </button>
+                  <button
+                    type="button"
+                    className="text-muted hover:underline cursor-pointer"
+                    onClick={() => (setTicket(null), setPassword(''), setErr(''), setUseRecovery(false))}
+                  >
+                    {t('common.back')}
+                  </button>
+                </div>
+                <p className="text-xs text-muted">{t('twofa.lostPhone')}</p>
+              </>
+            ) : (
+              <>
+                {ssoErr && <p className="rounded-md bg-red-500/10 p-2.5 text-sm text-red-700 dark:text-red-400">{ssoErr}</p>}
+                {sso && (
+                  <>
+                    <SsoButtons info={sso} />
+                    {sso.required ? (
+                      <>
+                        <p className="text-center text-xs text-muted">{t('sso.requiredHint')}</p>
+                        {!passwordOpen && (
+                          <button type="button" className="block w-full text-center text-xs text-muted hover:underline cursor-pointer" onClick={() => setPasswordOpen(true)}>
+                            {t('sso.passwordToggle')}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <div className="flex items-center gap-3 text-xs text-muted">
+                        <span className="h-px flex-1 bg-[var(--border)]" />
+                        {t('sso.or')}
+                        <span className="h-px flex-1 bg-[var(--border)]" />
+                      </div>
+                    )}
+                  </>
+                )}
+                {showPassword && (
+                  <>
+                    <Field label={t('auth.usernameOrEmail')}>
+                      <Input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus={!sso || passwordOpen} autoComplete="username" required />
+                    </Field>
+                    <Field label={t('auth.password')}>
+                      <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+                    </Field>
+                    {err && <p className="text-sm text-red-600">{err}</p>}
+                    <Button variant="primary" className="w-full" disabled={busy}>
+                      {t('auth.signIn')}
+                    </Button>
+                  </>
+                )}
+              </>
+            )}
+            {!ticket && showPassword && options.data?.email_enabled && (
+              <Link to="/forgot-password" className="block text-center text-sm text-accent hover:underline">
+                {t('auth.forgot')}
               </Link>
-            </p>
-          ) : (
-            <p className="text-center text-xs text-muted">{t('auth.noSignup')}</p>
-          )}
-        </form>
-      )}
+            )}
+            {options.data?.signup && sso?.required ? (
+              <p className="text-center text-xs text-muted">{t('sso.signupHint', { label: ssoLabels(sso) })}</p>
+            ) : options.data?.signup ? (
+              <p className="text-center text-sm text-muted">
+                {t('signup.noAccount')}{' '}
+                <Link to="/register" className="text-accent hover:underline">
+                  {t('signup.create')}
+                </Link>
+              </p>
+            ) : (
+              <p className="text-center text-xs text-muted">{t('auth.noSignup')}</p>
+            )}
+          </form>
+        )}
+      </div>
     </div>
   )
 }

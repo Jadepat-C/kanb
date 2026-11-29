@@ -299,12 +299,13 @@ explains each line.
 | `TZ` | `UTC` | Time zone for chat posts, calendar feeds and recurring cards, e.g. `Asia/Bangkok`. |
 | `POSTGRES_PASSWORD` | (required) | Database password. Letters and digits only. |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `kanb`, (required) | Credentials between the app and its file store. |
-| `SECRET_KEY` | (required) | 64 hex characters. Encrypts the secrets stored in the database. Never change or lose it. |
+| `SECRET_KEY` | (required) | 64 hex characters. Encrypts the secrets stored in the database. Never lose it; to change it, use `kanban rekey` (see [Admin commands](#admin-commands)). |
 | `SESSION_DAYS` | `30` | How long a sign-in lasts without use. |
 | `MAX_UPLOAD_MB` | `50` | Largest file people can upload. Raise your proxy's limit to match. |
 | `MAX_STORAGE_GB` | `0` (no limit) | Total space all uploaded files may take together, in GB. When it's full, new uploads are refused with a message until files are deleted. Admin → Storage shows how much is used and which boards use the most. |
 | `ALLOW_SIGNUP` | `false` | Adds "Create an account" to the sign-in page (`/register`). In Admin → Users → Sign-up you choose whether an admin approves each new account (the default) or they can be used right away, and whether they may create boards. When email is set up, people confirm their address first; unconfirmed accounts are removed after a day. With it off, the page and its API don't exist. |
 | `METRICS_ADDR` | (off) | Prometheus metrics at `http://<this address>/metrics`, e.g. `0.0.0.0:9091`. It's a separate port on purpose: publish it to your monitoring only, never through your reverse proxy. See [Monitoring](#monitoring). |
+| `STANDBY_DATA_AS_OF` | (off) | Only on a standby copy while it stands in for the main server: when its data was copied, e.g. `2026-01-31T14:15:00+07:00`. See [A standby copy](#a-standby-copy). |
 
 After editing `.env`, apply it with `docker compose up -d`.
 
@@ -359,6 +360,24 @@ docker compose up -d
 `dev/upgrade-test.sh` and `tests/upgrade.py` in this repository check the same thing automatically: data, files,
 the stored SMTP password and two-factor sign-in all work after a restore or an upgrade.
 
+### A standby copy
+
+To keep people working while your server is down, a second machine can stand in with a recent copy of the database
+(no files). Restore a dump there as above, but start the app with:
+
+- **its own `SECRET_KEY`.** Re-encrypt the copy's secrets for it first, so the standby never holds your main key:
+  `OLD_SECRET_KEY=<main key> SECRET_KEY=<standby key> kanban rekey`. Two-factor sign-in, email and push keep working.
+- **`STANDBY_DATA_AS_OF`** set to when the dump was taken. Every page, including sign-in, then says it's a backup
+  server with data as of that time. Attachments and profile pictures answer "unavailable" straight away instead of
+  waiting for a file store, so the standby needs no file store at all.
+- **the same app version** as the main server, so the database matches.
+
+Changes made on the standby are real. To switch back, stop the standby, dump its database, re-encrypt it for the main
+key (`OLD_SECRET_KEY=<standby key> SECRET_KEY=<main key> kanban rekey`, on the copy), and restore it on the main
+server before it takes visitors again. Anything changed on the main server after the standby's dump was taken is
+replaced, so keep the main server's own database dump from just before. Files deleted on the standby stay in the main
+file store.
+
 ## Upgrading
 
 Take a backup first, then from the `deploy` folder:
@@ -389,6 +408,18 @@ docker compose exec app kanban gen-key                          # prints a new r
 ```
 
 `create-admin` and `set-password` ask for the password, or read it from the `KANBAN_ADMIN_PASSWORD` variable.
+
+To change `SECRET_KEY`, re-encrypt the stored secrets with `rekey`. It reads both keys from the environment, never
+from the command line, and changes everything or nothing: it stops at the first secret the old key can't open.
+Put the new key in `.env`, then:
+
+```bash
+read -rsp 'Current key: ' OLD_SECRET_KEY && export OLD_SECRET_KEY   # typed, not echoed or kept in history
+docker compose stop app
+docker compose run --rm -e OLD_SECRET_KEY app rekey --dry-run      # only reports what it would change
+docker compose run --rm -e OLD_SECRET_KEY app rekey
+docker compose up -d
+```
 
 ## Development
 

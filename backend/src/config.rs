@@ -83,9 +83,27 @@ pub struct Config {
     /// route it through your reverse proxy. Unset (the default) = no metrics.
     #[arg(long, env = "METRICS_ADDR")]
     pub metrics_addr: Option<String>,
+
+    /// Standby mode: set on a backup copy of the server while it stands in for the main one. The value is when its
+    /// data was copied (RFC 3339, e.g. 2026-11-29T14:15:00+07:00). Every page then shows a banner saying so, and
+    /// attachments and pictures answer "files unavailable" instead of waiting for a file store that isn't there.
+    #[arg(long, env = "STANDBY_DATA_AS_OF")]
+    pub standby_data_as_of: Option<String>,
 }
 
 impl Config {
+    /// When standby mode's data was copied, or None when this is a normal server.
+    pub fn standby_since(&self) -> anyhow::Result<Option<chrono::DateTime<chrono::FixedOffset>>> {
+        match self.standby_data_as_of.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+            None => Ok(None),
+            Some(v) => Ok(Some(chrono::DateTime::parse_from_rfc3339(v).map_err(|e| anyhow::anyhow!("not an RFC 3339 time ({e}): {v}"))?)),
+        }
+    }
+
+    pub fn standby(&self) -> bool {
+        self.standby_data_as_of.as_deref().is_some_and(|v| !v.trim().is_empty())
+    }
+
     pub fn origins(&self) -> Vec<String> {
         self.public_origin
             .split(',')

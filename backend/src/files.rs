@@ -33,6 +33,10 @@ const INLINE_TYPES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/w
 const MULTIPART_THRESHOLD: usize = 8 * 1024 * 1024;
 
 pub fn build_store(c: &Config) -> anyhow::Result<Arc<dyn ObjectStore>> {
+    if c.standby() {
+        tracing::warn!("standby mode: attachments and pictures are unavailable (no file store)");
+        return Ok(Arc::new(StandbyStore));
+    }
     let s3 = AmazonS3Builder::new()
         .with_endpoint(&c.s3_endpoint)
         .with_allow_http(true)
@@ -64,6 +68,9 @@ pub async fn upload(
     Query(q): Query<UploadQuery>,
     mut mp: Multipart,
 ) -> AppResult<Json<Attachment>> {
+    if state.config.standby() {
+        return Err(AppError::FilesUnavailable); // before reading the upload
+    }
     let inline = q.inline.as_deref().is_some_and(|v| !matches!(v, "0" | "false"));
     let (board_id, creator) = perms::card_owner(&state.db, card_id).await?;
     let access = board_access(&state.db, &u, board_id).await?;
@@ -382,4 +389,55 @@ pub async fn purge_card_rows(
     // comments, events, labels, assignees and attachment rows go with the card (ON DELETE CASCADE)
     sqlx::query("DELETE FROM cards WHERE id = $1").bind(card_id).execute(&mut **tx).await?;
     Ok(keys)
+}
+
+/// The file store in standby mode (STANDBY_DATA_AS_OF): a backup server stands in with a copy of the database only.
+/// Every call fails at once with `files_unavailable`, instead of retrying a file store that isn't there for minutes.
+#[derive(Debug)]
+pub struct StandbyStore;
+
+pub const STANDBY_STORE: &str = "standby";
+
+fn standby_err() -> object_store::Error {
+    object_store::Error::Generic { store: STANDBY_STORE, source: "files are unavailable on the standby server".into() }
+}
+
+impl std::fmt::Display for StandbyStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("StandbyStore")
+    }
+}
+
+#[async_trait::async_trait]
+impl ObjectStore for StandbyStore {
+    async fn put_opts(&self, _: &ObjPath, _: PutPayload, _: object_store::PutOptions) -> object_store::Result<object_store::PutResult> {
+        Err(standby_err())
+    }
+    async fn put_multipart_opts(
+        &self,
+        _: &ObjPath,
+        _: object_store::PutMultipartOptions,
+    ) -> object_store::Result<Box<dyn object_store::MultipartUpload>> {
+        Err(standby_err())
+    }
+    async fn get_opts(&self, _: &ObjPath, _: object_store::GetOptions) -> object_store::Result<object_store::GetResult> {
+        Err(standby_err())
+    }
+    fn delete_stream(
+        &self,
+        locations: futures::stream::BoxStream<'static, object_store::Result<ObjPath>>,
+    ) -> futures::stream::BoxStream<'static, object_store::Result<ObjPath>> {
+        use futures::StreamExt;
+        locations.map(|_| Err(standby_err())).boxed()
+    }
+    fn list(&self, _: Option<&ObjPath>) -> futures::stream::BoxStream<'static, object_store::Result<object_store::ObjectMeta>> {
+        use futures::StreamExt;
+        futures::stream::once(async { Err(standby_err()) }).boxed()
+    }
+    async fn list_with_delimiter(&self, _: Option<&ObjPath>) -> object_store::Result<object_store::ListResult> {
+        Err(standby_err())
+    }
+    async fn copy_opts(&self, _: &ObjPath, _: &ObjPath, _: object_store::CopyOptions) -> object_store::Result<()> {
+        Err(standby_err())
+    }
 }

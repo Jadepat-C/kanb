@@ -8,6 +8,7 @@ license = "AGPL-3.0-or-later"
 [dependencies]
 anyhow = "1"
 argon2 = "0.6"
+async-trait = "0.1"
 axum = { version = "0.8", features = ["multipart", "ws", "macros"] }
 axum-extra = { version = "0.12", features = ["cookie"] }
 bytes = "1"

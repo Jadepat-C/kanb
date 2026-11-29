@@ -9,6 +9,19 @@ need configuration changes or break your data, and the image tag `:1` follows th
 
 ## Unreleased
 
+## 0.4.3 (2026-11-29)
+
+### New
+- **Standby mode** (`STANDBY_DATA_AS_OF`): a copy of the server can stand in while the main one is down. Every page
+  and the sign-in page show a "backup server, data as of …" banner, and attachments and pictures answer
+  `files_unavailable` (503) at once, so a standby needs only the database. See README, A standby copy.
+- **`kanban rekey`**: re-encrypts every stored secret (SMTP password, webhook secrets, two-factor secrets, single
+  sign-on secrets, the browser-push key) from `OLD_SECRET_KEY` to `SECRET_KEY`, in one transaction. Use it to change
+  your key, or to give a standby or test copy a key of its own.
+
+### Upgrading
+No configuration changes. Both are optional.
+
 ## 0.4.2 (2026-11-27)
 
 ### New

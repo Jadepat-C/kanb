@@ -25,6 +25,7 @@ mod public;
 mod push;
 mod realtime;
 mod recurring;
+mod rekey;
 mod search;
 mod board_contacts;
 mod board_templates;
@@ -128,6 +129,13 @@ enum Cmd {
     GenKey,
     /// Exit 0 if the server on BIND_ADDR answers /api/health (container health checks; needs no database).
     Healthcheck,
+    /// Re-encrypt every stored secret from OLD_SECRET_KEY to SECRET_KEY (both read from the environment), e.g. to
+    /// give a copy of the database its own key. One transaction; doesn't run migrations or start the server.
+    Rekey {
+        /// only report what would change
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Reset a user's password (same password input as create-admin).
     SetPassword {
         #[arg(long)]
@@ -162,7 +170,11 @@ async fn main() -> anyhow::Result<()> {
     }
     let cli = Cli::parse();
     let config = cli.config;
+    if let Some(Cmd::Rekey { dry_run }) = cli.cmd {
+        return rekey::run(&config.database_url, config.secret_key.as_deref(), dry_run).await;
+    }
     crypto::init(config.secret_key.as_deref())?;
+    config.standby_since().context("STANDBY_DATA_AS_OF")?;
 
     let db = PgPoolOptions::new()
         .max_connections(10)
@@ -209,7 +221,7 @@ async fn main() -> anyhow::Result<()> {
             println!("two-factor sign-in turned off for {username}");
             Ok(())
         }
-        Cmd::GenKey | Cmd::Healthcheck => Ok(()),
+        Cmd::GenKey | Cmd::Healthcheck | Cmd::Rekey { .. } => Ok(()),
         Cmd::Serve => {
             crypto::seal_existing(&db).await.context("encrypting stored secrets")?;
             serve(db, config).await

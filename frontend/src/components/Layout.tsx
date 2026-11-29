@@ -11,6 +11,7 @@ import { NotificationBell } from './NotificationBell'
 import { TimerChip } from './TimeTracking'
 import { SearchPalette } from './SearchPalette'
 import { AnnouncementBanner } from '../pages/AdminTools'
+import { StandbyBanner } from './StandbyBanner'
 import { Avatar, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui'
 
 export function Layout() {
@@ -92,6 +93,7 @@ export function Layout() {
           </Menu>
         </div>
       </header>
+      <StandbyBanner />
       <AnnouncementBanner />
       <main className="min-h-0 flex-1">
         <Outlet />

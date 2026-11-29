@@ -43,6 +43,7 @@ The browser app uses a session cookie instead. A request with `Authorization: Be
   | 409 | conflicts with what's there (`username_taken`, `timer_running`, …) |
   | 413 | too large (`too_large`), or the server's storage is full (`storage_full`) |
   | 429 | too many attempts: `{"error": "too_many_attempts", "retry_after": <seconds>}`, plus a `Retry-After` header |
+  | 503 | `files_unavailable`: a standby server (see the README) has no file store, so attachments and pictures are unavailable |
 
 - Rate limits apply to signing in, password resets, sign-ups and single sign-on, per address and per account. The
   rest of the API isn't rate limited, but please keep scripts reasonable: large responses (a whole board, an export)
@@ -255,7 +256,7 @@ is `{done, failed: [{id, error}]}`.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/health` | `ok` when the app and its database are up (no sign-in needed) |
-| GET | `/auth/options` | what the sign-in page offers (password reset, sign-up, single sign-on) |
+| GET | `/auth/options` | what the sign-in page offers (password reset, sign-up, single sign-on), and `standby`: `{data_as_of}` on a standby server, else `null` |
 | POST | `/auth/login` | `{username, password}`: sets the session cookie, or answers `{totp_required, ticket}` |
 | POST | `/auth/login/code` | `{ticket, code}`: the two-factor step |
 | POST | `/auth/logout` | sign out |

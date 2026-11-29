@@ -51,6 +51,9 @@ fn process(bytes: Vec<u8>) -> Result<Vec<u8>, &'static str> {
 }
 
 pub async fn upload(State(state): State<AppState>, CurrentUser(u): CurrentUser, mut mp: Multipart) -> AppResult<Json<User>> {
+    if state.config.standby() {
+        return Err(AppError::FilesUnavailable); // before reading the upload
+    }
     let mut field = loop {
         match mp.next_field().await.map_err(|_| AppError::BadRequest("invalid_upload"))? {
             Some(f) if f.name() == Some("file") => break f,

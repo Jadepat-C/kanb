@@ -33,6 +33,9 @@ pub enum AppError {
     /// uploads together reached MAX_STORAGE_GB
     #[error("storage full")]
     StorageFull,
+    /// standby mode: there is no file store on this server
+    #[error("files unavailable")]
+    FilesUnavailable,
     /// rate limited; seconds until the next attempt is allowed
     #[error("too many attempts")]
     TooManyRequests(u64),
@@ -56,6 +59,7 @@ impl From<object_store::Error> for AppError {
     fn from(e: object_store::Error) -> Self {
         match e {
             object_store::Error::NotFound { .. } => AppError::NotFound,
+            object_store::Error::Generic { store: crate::files::STANDBY_STORE, .. } => AppError::FilesUnavailable,
             other => AppError::Internal(other.into()),
         }
     }
@@ -75,6 +79,7 @@ impl IntoResponse for AppError {
             AppError::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "too_large"),
             // 413, not 507: a full budget is expected behaviour, not a server fault (5xx is logged and counted as one)
             AppError::StorageFull => (StatusCode::PAYLOAD_TOO_LARGE, "storage_full"),
+            AppError::FilesUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "files_unavailable"),
             AppError::TooManyRequests(secs) => {
                 let mut r = (StatusCode::TOO_MANY_REQUESTS, Json(json!({ "error": "too_many_attempts", "retry_after": secs }))).into_response();
                 if let Ok(v) = axum::http::HeaderValue::from_str(&secs.to_string()) {

@@ -34,6 +34,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-true}
       SETUP_CODE: ${SETUP_CODE:-}
       METRICS_ADDR: ${METRICS_ADDR:-}
+      STANDBY_DATA_AS_OF: ${STANDBY_DATA_AS_OF:-}   # only on a standby copy: see README, A standby copy
     ports:
       - "${KANB_BIND:-127.0.0.1:8080}:8080"
     healthcheck:
