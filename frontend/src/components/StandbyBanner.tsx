@@ -5,11 +5,12 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../lib/api'
 import { fmtDate } from '../lib/prefs'
 
-type Options = { standby?: { data_as_of: string } | null }
+type Options = { standby?: { data_as_of: string; uploads?: boolean } | null }
 
 /**
  * Shown on every page (and the sign-in page) while a backup copy of the server stands in for the main one
- * (STANDBY_DATA_AS_OF): says how old its data is and that files are unavailable. Can't be dismissed.
+ * (STANDBY_DATA_AS_OF): says how old its data is and which files are
+ * unavailable (all of them, or with STANDBY_FILES_DIR only those from before the copy). Can't be dismissed.
  */
 export function StandbyBanner({ className }: { className?: string }) {
   const { t } = useTranslation()
@@ -21,7 +22,7 @@ export function StandbyBanner({ className }: { className?: string }) {
       <ServerCrash size={16} className="mt-0.5 shrink-0" />
       <p className="min-w-0 flex-1 break-words">
         <strong className="font-semibold">{t('standby.title')}: </strong>
-        {t('standby.banner', { when: fmtDate(s.data_as_of, true) })}
+        {t(s.uploads ? 'standby.banner_uploads' : 'standby.banner', { when: fmtDate(s.data_as_of, true) })}
       </p>
     </div>
   )

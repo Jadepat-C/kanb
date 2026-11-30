@@ -9,6 +9,24 @@ need configuration changes or break your data, and the image tag `:1` follows th
 
 ## Unreleased
 
+## 0.4.4 (2026-11-30)
+
+### New
+- **Uploads on a standby** (`STANDBY_FILES_DIR`): a standby copy can take new attachments and profile pictures while
+  it stands in, kept as plain files in a folder (no S3 server needed), up to `STANDBY_FILES_MAX_GB` (default 2).
+  Files from before the copy answer `file_on_main_server` (503) and the banner says they open again once the main
+  server is back.
+- **`kanban import-files <folder>`**: copies those uploads into the main file store at switch-back. Only Kanb's own
+  file names are copied, an existing file is never replaced, and running it again is harmless.
+
+### Improved
+- **Uploads take less memory.** An upload is read piece by piece, no faster than it's stored, so a fast connection
+  can't make it take the whole file's size in memory. At most `UPLOAD_SLOTS` (default 2) uploads are received at
+  the same time; the rest wait their turn.
+
+### Upgrading
+No configuration changes. All of this is optional.
+
 ## 0.4.3 (2026-11-29)
 
 ### New

@@ -595,9 +595,10 @@ pub async fn options(State(state): State<AppState>) -> AppResult<Json<serde_json
         "signup": state.config.allow_signup && !needs_setup,
         // the "Sign in with …" button: { label, required } or null
         "sso": if needs_setup { serde_json::Value::Null } else { crate::sso::public_info(&state).await },
-        // standby mode: { data_as_of } → the banner "backup server, data as of …"; null on a normal server
+        // standby mode: { data_as_of, uploads } → the banner "backup server, data as of …" (uploads: new files are
+        // accepted, older ones are on the main server); null on a normal server
         "standby": match state.config.standby_since().ok().flatten() {
-            Some(t) => serde_json::json!({ "data_as_of": t.to_rfc3339() }),
+            Some(t) => serde_json::json!({ "data_as_of": t.to_rfc3339(), "uploads": state.config.standby_files_dir().is_some() }),
             None => serde_json::Value::Null,
         },
     })))

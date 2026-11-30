@@ -302,10 +302,13 @@ explains each line.
 | `SECRET_KEY` | (required) | 64 hex characters. Encrypts the secrets stored in the database. Never lose it; to change it, use `kanban rekey` (see [Admin commands](#admin-commands)). |
 | `SESSION_DAYS` | `30` | How long a sign-in lasts without use. |
 | `MAX_UPLOAD_MB` | `50` | Largest file people can upload. Raise your proxy's limit to match. |
+| `UPLOAD_SLOTS` | `2` | How many uploads are received at the same time; the rest wait their turn. A large upload in progress takes tens of MB of memory, so this keeps a small server from running out. |
 | `MAX_STORAGE_GB` | `0` (no limit) | Total space all uploaded files may take together, in GB. When it's full, new uploads are refused with a message until files are deleted. Admin → Storage shows how much is used and which boards use the most. |
 | `ALLOW_SIGNUP` | `false` | Adds "Create an account" to the sign-in page (`/register`). In Admin → Users → Sign-up you choose whether an admin approves each new account (the default) or they can be used right away, and whether they may create boards. When email is set up, people confirm their address first; unconfirmed accounts are removed after a day. With it off, the page and its API don't exist. |
 | `METRICS_ADDR` | (off) | Prometheus metrics at `http://<this address>/metrics`, e.g. `0.0.0.0:9091`. It's a separate port on purpose: publish it to your monitoring only, never through your reverse proxy. See [Monitoring](#monitoring). |
 | `STANDBY_DATA_AS_OF` | (off) | Only on a standby copy while it stands in for the main server: when its data was copied, e.g. `2026-01-31T14:15:00+07:00`. See [A standby copy](#a-standby-copy). |
+| `STANDBY_FILES_DIR` | (off) | Only on a standby copy: a folder where it keeps files uploaded while it stands in. Off = no uploads on the standby. See [A standby copy](#a-standby-copy). |
+| `STANDBY_FILES_MAX_GB` | `2` | Only on a standby copy with `STANDBY_FILES_DIR`: how much those uploads may take together (GB). `0` = no limit. |
 
 After editing `.env`, apply it with `docker compose up -d`.
 
@@ -363,13 +366,17 @@ the stored SMTP password and two-factor sign-in all work after a restore or an u
 ### A standby copy
 
 To keep people working while your server is down, a second machine can stand in with a recent copy of the database
-(no files). Restore a dump there as above, but start the app with:
+(no files need copying). Restore a dump there as above, but start the app with:
 
 - **its own `SECRET_KEY`.** Re-encrypt the copy's secrets for it first, so the standby never holds your main key:
   `OLD_SECRET_KEY=<main key> SECRET_KEY=<standby key> kanban rekey`. Two-factor sign-in, email and push keep working.
 - **`STANDBY_DATA_AS_OF`** set to when the dump was taken. Every page, including sign-in, then says it's a backup
   server with data as of that time. Attachments and profile pictures answer "unavailable" straight away instead of
   waiting for a file store, so the standby needs no file store at all.
+- **optionally `STANDBY_FILES_DIR`**, a folder on the standby (writable by the app's user, 65532 in the image), so
+  people can upload while it stands in. New attachments and pictures are kept there as plain files, no S3 server
+  needed; files from before the copy answer `file_on_main_server` until you switch back. `STANDBY_FILES_MAX_GB`
+  (default 2) keeps uploads from filling the standby's disk.
 - **the same app version** as the main server, so the database matches.
 
 Changes made on the standby are real. To switch back, stop the standby, dump its database, re-encrypt it for the main
@@ -377,6 +384,13 @@ key (`OLD_SECRET_KEY=<standby key> SECRET_KEY=<main key> kanban rekey`, on the c
 server before it takes visitors again. Anything changed on the main server after the standby's dump was taken is
 replaced, so keep the main server's own database dump from just before. Files deleted on the standby stay in the main
 file store.
+
+With `STANDBY_FILES_DIR`, also copy the standby's uploads into the main file store before the main server takes
+visitors again: copy the folder over, then on the main server run `kanban import-files <folder>` (with the main
+server's settings, e.g. `docker compose run --rm -v <folder>:/import:ro app import-files /import`; add `--dry-run`
+to see what it would do). Every stored file has a unique name, so nothing clashes with what's already there. It only
+copies Kanb's own file names, never replaces a file that already exists (a same-name file of another size is
+reported and makes it fail), and is safe to run again.
 
 ## Upgrading
 
@@ -405,6 +419,7 @@ docker compose exec app kanban create-admin --username NAME [--display-name "Ful
 docker compose exec app kanban set-password --username NAME    # also signs them out everywhere
 docker compose exec app kanban reset-2fa --username NAME       # lost phone: turns off their two-factor sign-in
 docker compose exec app kanban gen-key                          # prints a new random SECRET_KEY
+docker compose run --rm -v /path/to/folder:/import:ro app import-files /import   # a standby's uploads, see A standby copy
 ```
 
 `create-admin` and `set-password` ask for the password, or read it from the `KANBAN_ADMIN_PASSWORD` variable.

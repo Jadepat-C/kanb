@@ -79,6 +79,12 @@ pub struct Config {
     #[arg(long, env = "HEAVY_REQUESTS", default_value_t = 4)]
     pub heavy_requests: usize,
 
+    /// How many uploads (attachments, profile pictures) are received at the same time; the rest wait their turn.
+    /// Each one in progress takes tens of MB of memory for a large file, so this keeps a small server from running
+    /// out when several people upload at once.
+    #[arg(long, env = "UPLOAD_SLOTS", default_value_t = 2)]
+    pub upload_slots: usize,
+
     /// Prometheus metrics at http://METRICS_ADDR/metrics, e.g. 0.0.0.0:9091. A separate address on purpose: don't
     /// route it through your reverse proxy. Unset (the default) = no metrics.
     #[arg(long, env = "METRICS_ADDR")]
@@ -89,6 +95,17 @@ pub struct Config {
     /// attachments and pictures answer "files unavailable" instead of waiting for a file store that isn't there.
     #[arg(long, env = "STANDBY_DATA_AS_OF")]
     pub standby_data_as_of: Option<String>,
+
+    /// Standby mode only: a folder where the standby keeps files uploaded while it stands in (attachments, pictures).
+    /// Files from before the copy stay on the main server and answer "file_on_main_server"; `kanban import-files`
+    /// moves the new ones into the main file store at switch-back. Unset = no uploads on the standby.
+    #[arg(long, env = "STANDBY_FILES_DIR")]
+    pub standby_files_dir: Option<String>,
+
+    /// Standby mode only: how much the files in STANDBY_FILES_DIR may take together, in GB (10^9 bytes). Keeps
+    /// uploads from filling the standby's disk. 0 = no limit.
+    #[arg(long, env = "STANDBY_FILES_MAX_GB", default_value_t = 2.0)]
+    pub standby_files_max_gb: f64,
 }
 
 impl Config {
@@ -102,6 +119,14 @@ impl Config {
 
     pub fn standby(&self) -> bool {
         self.standby_data_as_of.as_deref().is_some_and(|v| !v.trim().is_empty())
+    }
+
+    /// The standby's own folder for new uploads (standby mode with STANDBY_FILES_DIR set), else None.
+    pub fn standby_files_dir(&self) -> Option<&str> {
+        if !self.standby() {
+            return None;
+        }
+        self.standby_files_dir.as_deref().map(str::trim).filter(|v| !v.is_empty())
     }
 
     pub fn origins(&self) -> Vec<String> {

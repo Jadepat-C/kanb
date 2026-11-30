@@ -290,6 +290,8 @@ const en = {
   standby: {
     title: 'Backup server',
     banner: 'The main server is down, so you’re on the backup server. Its boards are as of {{when}}: changes made after that aren’t here. What you change now is kept. Attachments and profile pictures are unavailable until the main server is back.',
+
+    banner_uploads: 'The main server is down, so you’re on the backup server. Its boards are as of {{when}}: changes made after that aren’t here. What you change now is kept, new attachments included. Attachments and profile pictures from before that open again once the main server is back.',
   },
   security: {
     title: 'Security', require2fa: 'Require two-factor sign-in',
@@ -631,7 +633,7 @@ const en = {
     invalid_credentials: 'Wrong username/email or password.', invalid_email: 'That doesn’t look like a valid email address.', invalid_token: 'This link has expired or was already used.', email_disabled: 'Email is not set up on this server. Ask an administrator.', smtp_incomplete: 'Fill in the SMTP server and the From address.', cannot_delete_self: 'You can’t delete your own account.', email_taken: 'That email is already used by another account.', password_too_short: 'Password must be at least 8 characters.',
     invalid_username: 'Username: 2–40 letters, digits, . _ -', username_taken: 'That username is taken.',
     name_required: 'Name is required.', title_required: 'Title is required.', list_not_empty: 'Move or archive the cards first.',
-    too_large: 'File is too large.', two_factor_required: 'Set up two-factor sign-in first.', user_inactive: 'That account is deactivated.', too_long: 'Too long.', invalid_level: 'Invalid style.', twofa_required: 'Two-factor sign-in is required on this site, so it can’t be turned off.', storage_full: 'File storage is full. Ask an admin to free up space.', files_unavailable: 'Files are unavailable on the backup server. Try again when the main server is back.', not_an_image: 'Only PNG, JPEG, GIF, WebP or AVIF images can be pasted.',
+    too_large: 'File is too large.', two_factor_required: 'Set up two-factor sign-in first.', user_inactive: 'That account is deactivated.', too_long: 'Too long.', invalid_level: 'Invalid style.', twofa_required: 'Two-factor sign-in is required on this site, so it can’t be turned off.', storage_full: 'File storage is full. Ask an admin to free up space.', files_unavailable: 'Files are unavailable on the backup server. Try again when the main server is back.', file_on_main_server: 'This file is on the main server. It opens again once the main server is back.', not_an_image: 'Only PNG, JPEG, GIF, WebP or AVIF images can be pasted.',
     last_owner: 'A board needs at least one owner.', role_in_use: 'Role is still assigned to members.',
     owner_role_fixed: 'The owner role cannot be changed.', already_member: 'Already a member.',
     cannot_demote_self: 'You cannot disable or demote yourself.', comment_empty: 'Comment is empty.',
@@ -934,6 +936,8 @@ const th: Dict = {
   standby: {
     title: 'เซิร์ฟเวอร์สำรอง',
     banner: 'เซิร์ฟเวอร์หลักใช้งานไม่ได้ชั่วคราว ตอนนี้คุณอยู่บนเซิร์ฟเวอร์สำรอง ข้อมูลบอร์ดเป็นข้อมูล ณ {{when}} การเปลี่ยนแปลงหลังจากนั้นจะไม่มีที่นี่ สิ่งที่คุณแก้ไขตอนนี้จะถูกเก็บไว้ ไฟล์แนบและรูปโปรไฟล์จะใช้ได้อีกครั้งเมื่อเซิร์ฟเวอร์หลักกลับมา',
+
+    banner_uploads: 'เซิร์ฟเวอร์หลักใช้งานไม่ได้ชั่วคราว ตอนนี้คุณอยู่บนเซิร์ฟเวอร์สำรอง ข้อมูลบอร์ดเป็นข้อมูล ณ {{when}} การเปลี่ยนแปลงหลังจากนั้นจะไม่มีที่นี่ สิ่งที่คุณแก้ไขตอนนี้จะถูกเก็บไว้ รวมถึงไฟล์แนบใหม่ ไฟล์แนบและรูปโปรไฟล์ก่อนหน้านั้นจะเปิดได้อีกครั้งเมื่อเซิร์ฟเวอร์หลักกลับมา',
   },
   security: {
     title: 'ความปลอดภัย', require2fa: 'บังคับใช้การยืนยันตัวตนสองขั้นตอน',
@@ -1273,7 +1277,7 @@ const th: Dict = {
     invalid_credentials: 'ชื่อผู้ใช้/อีเมล หรือรหัสผ่านไม่ถูกต้อง', invalid_email: 'รูปแบบอีเมลไม่ถูกต้อง', invalid_token: 'ลิงก์นี้หมดอายุหรือถูกใช้ไปแล้ว', email_disabled: 'เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งค่าอีเมล กรุณาติดต่อผู้ดูแลระบบ', smtp_incomplete: 'กรอกเซิร์ฟเวอร์ SMTP และอีเมลผู้ส่ง', cannot_delete_self: 'ไม่สามารถลบบัญชีของตัวเองได้', email_taken: 'อีเมลนี้ถูกใช้กับบัญชีอื่นแล้ว', password_too_short: 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร',
     invalid_username: 'ชื่อผู้ใช้: 2–40 ตัว ใช้ตัวอักษร ตัวเลข . _ -', username_taken: 'ชื่อผู้ใช้นี้ถูกใช้แล้ว',
     name_required: 'กรุณากรอกชื่อ', title_required: 'กรุณากรอกชื่อการ์ด', list_not_empty: 'ย้ายหรือเก็บการ์ดในคอลัมน์ก่อน',
-    too_large: 'ไฟล์มีขนาดใหญ่เกินไป', two_factor_required: 'โปรดตั้งค่าการยืนยันตัวตนสองขั้นตอนก่อน', user_inactive: 'บัญชีนี้ถูกปิดการใช้งาน', too_long: 'ยาวเกินไป', invalid_level: 'รูปแบบไม่ถูกต้อง', twofa_required: 'เว็บไซต์นี้กำหนดให้ใช้การยืนยันตัวตนสองขั้นตอน จึงปิดไม่ได้', storage_full: 'พื้นที่จัดเก็บไฟล์เต็มแล้ว โปรดแจ้งผู้ดูแลให้ลบไฟล์', files_unavailable: 'ไฟล์ใช้งานไม่ได้บนเซิร์ฟเวอร์สำรอง โปรดลองอีกครั้งเมื่อเซิร์ฟเวอร์หลักกลับมา', not_an_image: 'วางได้เฉพาะรูป PNG, JPEG, GIF, WebP หรือ AVIF',
+    too_large: 'ไฟล์มีขนาดใหญ่เกินไป', two_factor_required: 'โปรดตั้งค่าการยืนยันตัวตนสองขั้นตอนก่อน', user_inactive: 'บัญชีนี้ถูกปิดการใช้งาน', too_long: 'ยาวเกินไป', invalid_level: 'รูปแบบไม่ถูกต้อง', twofa_required: 'เว็บไซต์นี้กำหนดให้ใช้การยืนยันตัวตนสองขั้นตอน จึงปิดไม่ได้', storage_full: 'พื้นที่จัดเก็บไฟล์เต็มแล้ว โปรดแจ้งผู้ดูแลให้ลบไฟล์', files_unavailable: 'ไฟล์ใช้งานไม่ได้บนเซิร์ฟเวอร์สำรอง โปรดลองอีกครั้งเมื่อเซิร์ฟเวอร์หลักกลับมา', file_on_main_server: 'ไฟล์นี้อยู่บนเซิร์ฟเวอร์หลัก จะเปิดได้อีกครั้งเมื่อเซิร์ฟเวอร์หลักกลับมา', not_an_image: 'วางได้เฉพาะรูป PNG, JPEG, GIF, WebP หรือ AVIF',
     last_owner: 'บอร์ดต้องมีเจ้าของอย่างน้อยหนึ่งคน', role_in_use: 'ยังมีสมาชิกใช้บทบาทนี้อยู่',
     owner_role_fixed: 'ไม่สามารถแก้ไขบทบาทเจ้าของได้', already_member: 'เป็นสมาชิกอยู่แล้ว',
     cannot_demote_self: 'ไม่สามารถปิดใช้งานหรือลดสิทธิ์ตัวเองได้', comment_empty: 'ความคิดเห็นว่างเปล่า',

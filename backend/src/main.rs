@@ -25,6 +25,7 @@ mod public;
 mod push;
 mod realtime;
 mod recurring;
+mod import_files;
 mod rekey;
 mod search;
 mod board_contacts;
@@ -81,6 +82,8 @@ pub struct AppState {
     pub setup_code: Arc<String>,
     /// slots for building large responses (see `heavy`)
     pub heavy: Arc<tokio::sync::Semaphore>,
+    /// slots for receiving uploads (UPLOAD_SLOTS)
+    pub uploads: Arc<tokio::sync::Semaphore>,
 }
 
 /// Waits for a slot to build a large response (board, calendar, export). Building one takes several times its size
@@ -136,6 +139,15 @@ enum Cmd {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Copy the files a standby kept (its STANDBY_FILES_DIR) into this server's file store, at switch-back. Only Kanb's
+    /// own file names are copied, nothing already here is replaced, and running it twice is harmless.
+    ImportFiles {
+        /// the standby's files folder (a copy of it)
+        dir: std::path::PathBuf,
+        /// only report what would be copied
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Reset a user's password (same password input as create-admin).
     SetPassword {
         #[arg(long)]
@@ -172,6 +184,9 @@ async fn main() -> anyhow::Result<()> {
     let config = cli.config;
     if let Some(Cmd::Rekey { dry_run }) = cli.cmd {
         return rekey::run(&config.database_url, config.secret_key.as_deref(), dry_run).await;
+    }
+    if let Some(Cmd::ImportFiles { dir, dry_run }) = &cli.cmd {
+        return import_files::run(&config, dir, *dry_run).await;
     }
     crypto::init(config.secret_key.as_deref())?;
     config.standby_since().context("STANDBY_DATA_AS_OF")?;
@@ -221,7 +236,7 @@ async fn main() -> anyhow::Result<()> {
             println!("two-factor sign-in turned off for {username}");
             Ok(())
         }
-        Cmd::GenKey | Cmd::Healthcheck | Cmd::Rekey { .. } => Ok(()),
+        Cmd::GenKey | Cmd::Healthcheck | Cmd::Rekey { .. } | Cmd::ImportFiles { .. } => Ok(()),
         Cmd::Serve => {
             crypto::seal_existing(&db).await.context("encrypting stored secrets")?;
             serve(db, config).await
@@ -294,6 +309,7 @@ async fn serve(db: PgPool, config: Config) -> anyhow::Result<()> {
         throttle: Arc::new(throttle::Limiter::new()),
         setup_code: Arc::new(setup::code(&config)),
         heavy: Arc::new(tokio::sync::Semaphore::new(config.heavy_requests.max(1))),
+        uploads: Arc::new(tokio::sync::Semaphore::new(config.upload_slots.max(1))),
     };
     setup::announce(&state).await;
     if let Some(addr) = config.metrics_addr.as_deref().filter(|a| !a.trim().is_empty()) {
@@ -441,7 +457,7 @@ async fn serve(db: PgPool, config: Config) -> anyhow::Result<()> {
         .route("/cards/{id}/comments", post(cards::create_comment))
         .route(
             "/cards/{id}/attachments",
-            post(files::upload).layer(DefaultBodyLimit::max(upload_limit)),
+            post(files::upload).layer(DefaultBodyLimit::max(upload_limit)).layer(middleware::from_fn(files::one_piece_at_a_time)),
         )
         .route("/comments/{id}", patch(cards::update_comment).delete(cards::delete_comment))
         .route("/files/{id}", get(files::download))

@@ -12,8 +12,9 @@ use axum::{
 };
 use bytes::Bytes;
 use futures::TryStreamExt;
+use anyhow::Context;
 use object_store::{
-    ObjectStore, ObjectStoreExt, PutPayload, WriteMultipart, aws::AmazonS3Builder, path::Path as ObjPath,
+    ObjectStore, ObjectStoreExt, PutPayload, WriteMultipart, aws::AmazonS3Builder, local::LocalFileSystem, path::Path as ObjPath,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -31,11 +32,17 @@ use crate::{
 /// Only these are ever rendered inline by the browser; everything else (incl. SVG/HTML) is a download.
 const INLINE_TYPES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"];
 const MULTIPART_THRESHOLD: usize = 8 * 1024 * 1024;
+/// A standby writes to its own disk, which has no minimum part size (S3 wants 5 MB+): small pieces keep a large upload
+/// to a few MB of memory there, where memory is tight.
+const STANDBY_PART: usize = 1024 * 1024;
 
 pub fn build_store(c: &Config) -> anyhow::Result<Arc<dyn ObjectStore>> {
     if c.standby() {
-        tracing::warn!("standby mode: attachments and pictures are unavailable (no file store)");
-        return Ok(Arc::new(StandbyStore));
+        match c.standby_files_dir() {
+            Some(d) => tracing::warn!(dir = d, "standby mode: new uploads are kept in STANDBY_FILES_DIR; older files are on the main server"),
+            None => tracing::warn!("standby mode: attachments and pictures are unavailable (no file store)"),
+        }
+        return Ok(Arc::new(StandbyStore::new(c.standby_files_dir())?));
     }
     let s3 = AmazonS3Builder::new()
         .with_endpoint(&c.s3_endpoint)
@@ -68,7 +75,7 @@ pub async fn upload(
     Query(q): Query<UploadQuery>,
     mut mp: Multipart,
 ) -> AppResult<Json<Attachment>> {
-    if state.config.standby() {
+    if state.config.standby() && state.config.standby_files_dir().is_none() {
         return Err(AppError::FilesUnavailable); // before reading the upload
     }
     let inline = q.inline.as_deref().is_some_and(|v| !matches!(v, "0" | "false"));
@@ -95,7 +102,15 @@ pub async fn upload(
         }
         None => None,
     };
+    // a standby keeps new uploads on its own disk, with a limit of its own
+    let room = match standby_room(&state).await? {
+        Some(0) => return Err(AppError::StorageFull),
+        Some(left) => Some(room.map_or(left, |r| r.min(left))),
+        None => room,
+    };
 
+    // one of UPLOAD_SLOTS, held while the file is received (that's what takes memory)
+    let _slot = state.uploads.acquire().await.expect("semaphore never closed");
     let mut field = loop {
         match mp.next_field().await.map_err(|_| AppError::BadRequest("invalid_upload"))? {
             Some(f) if f.name() == Some("file") => break f,
@@ -118,6 +133,7 @@ pub async fn upload(
     let path = ObjPath::from(key.as_str());
 
     // Small files: buffer and PUT once. Large files: switch to a streamed multipart upload.
+    let part = if state.config.standby_files_dir().is_some() { STANDBY_PART } else { MULTIPART_THRESHOLD };
     let mut buf: Vec<u8> = Vec::new();
     let mut writer: Option<WriteMultipart> = None;
     let mut size: usize = 0;
@@ -144,9 +160,9 @@ pub async fn upload(
             }
             None => {
                 buf.extend_from_slice(&chunk);
-                if buf.len() > MULTIPART_THRESHOLD {
+                if buf.len() > part {
                     let upload = state.store.put_multipart(&path).await?;
-                    let mut w = WriteMultipart::new_with_chunk_size(upload, MULTIPART_THRESHOLD);
+                    let mut w = WriteMultipart::new_with_chunk_size(upload, part);
                     w.write(&buf);
                     buf = Vec::new();
                     writer = Some(w);
@@ -186,6 +202,39 @@ pub async fn upload(
     tx.commit().await?;
     state.hub.notify(board_id, "attachment", Some(card_id), u.id);
     Ok(Json(att))
+}
+
+/// Upload routes: the multipart parser (multer) reads everything the connection has ready into its own buffer before
+/// handing out a piece, so a fast sender (or nginx with a full buffer) put a whole upload in memory: about the file's
+/// size per upload in progress. Handing it the body one piece per poll keeps that to one piece; the upload code then
+/// streams it on to the file store as before.
+pub async fn one_piece_at_a_time(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let req = req.map(|body| Body::from_stream(OnePieceAtATime { inner: body.into_data_stream(), gave: false }));
+    next.run(req).await
+}
+
+struct OnePieceAtATime<S> {
+    inner: S,
+    gave: bool,
+}
+
+impl<S: futures::Stream + Unpin> futures::Stream for OnePieceAtATime<S> {
+    type Item = S::Item;
+    fn poll_next(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<S::Item>> {
+        use std::task::Poll;
+        if self.gave {
+            // "nothing yet" once after every piece (and ask to be polled again at once): the reader stops there and
+            // passes on what it has instead of reading ahead
+            self.gave = false;
+            cx.waker().wake_by_ref();
+            return Poll::Pending;
+        }
+        let r = std::pin::Pin::new(&mut self.inner).poll_next(cx);
+        if let Poll::Ready(Some(_)) = r {
+            self.gave = true;
+        }
+        r
+    }
 }
 
 /// MAX_STORAGE_GB in bytes, or None when there's no limit.
@@ -391,15 +440,50 @@ pub async fn purge_card_rows(
     Ok(keys)
 }
 
-/// The file store in standby mode (STANDBY_DATA_AS_OF): a backup server stands in with a copy of the database only.
-/// Every call fails at once with `files_unavailable`, instead of retrying a file store that isn't there for minutes.
+/// The file store in standby mode (STANDBY_DATA_AS_OF): a backup server stands in with a copy of the database.
+///
+/// Without STANDBY_FILES_DIR every call fails at once with `files_unavailable`, instead of retrying a file store
+/// that isn't there for minutes. With it, files uploaded on the standby are kept in that folder (and moved to the
+/// main file store at switch-back by `kanban import-files`); a file that isn't in the folder was uploaded before the
+/// copy and lives on the main server only, so reading it answers `file_on_main_server`.
 #[derive(Debug)]
-pub struct StandbyStore;
+pub struct StandbyStore {
+    local: Option<LocalFileSystem>,
+}
 
 pub const STANDBY_STORE: &str = "standby";
+/// marks "this file is on the main server" (see AppError::FileOnMainServer)
+pub const STANDBY_MAIN_ONLY: &str = "standby-main-only";
 
 fn standby_err() -> object_store::Error {
     object_store::Error::Generic { store: STANDBY_STORE, source: "files are unavailable on the standby server".into() }
+}
+
+fn on_main(e: object_store::Error) -> object_store::Error {
+    match e {
+        object_store::Error::NotFound { path, .. } => object_store::Error::Generic {
+            store: STANDBY_MAIN_ONLY,
+            source: format!("{path} is on the main server only").into(),
+        },
+        other => other,
+    }
+}
+
+impl StandbyStore {
+    pub fn new(dir: Option<&str>) -> anyhow::Result<Self> {
+        let local = match dir {
+            None => None,
+            Some(d) => {
+                std::fs::create_dir_all(d).with_context(|| format!("STANDBY_FILES_DIR {d}"))?;
+                Some(LocalFileSystem::new_with_prefix(d).with_context(|| format!("STANDBY_FILES_DIR {d}"))?.with_automatic_cleanup(true))
+            }
+        };
+        Ok(Self { local })
+    }
+
+    fn local(&self) -> object_store::Result<&LocalFileSystem> {
+        self.local.as_ref().ok_or_else(standby_err)
+    }
 }
 
 impl std::fmt::Display for StandbyStore {
@@ -410,34 +494,52 @@ impl std::fmt::Display for StandbyStore {
 
 #[async_trait::async_trait]
 impl ObjectStore for StandbyStore {
-    async fn put_opts(&self, _: &ObjPath, _: PutPayload, _: object_store::PutOptions) -> object_store::Result<object_store::PutResult> {
-        Err(standby_err())
+    async fn put_opts(&self, p: &ObjPath, v: PutPayload, o: object_store::PutOptions) -> object_store::Result<object_store::PutResult> {
+        self.local()?.put_opts(p, v, o).await
     }
     async fn put_multipart_opts(
         &self,
-        _: &ObjPath,
-        _: object_store::PutMultipartOptions,
+        p: &ObjPath,
+        o: object_store::PutMultipartOptions,
     ) -> object_store::Result<Box<dyn object_store::MultipartUpload>> {
-        Err(standby_err())
+        self.local()?.put_multipart_opts(p, o).await
     }
-    async fn get_opts(&self, _: &ObjPath, _: object_store::GetOptions) -> object_store::Result<object_store::GetResult> {
-        Err(standby_err())
+    async fn get_opts(&self, p: &ObjPath, o: object_store::GetOptions) -> object_store::Result<object_store::GetResult> {
+        self.local()?.get_opts(p, o).await.map_err(on_main)
     }
     fn delete_stream(
         &self,
         locations: futures::stream::BoxStream<'static, object_store::Result<ObjPath>>,
     ) -> futures::stream::BoxStream<'static, object_store::Result<ObjPath>> {
         use futures::StreamExt;
-        locations.map(|_| Err(standby_err())).boxed()
+        match &self.local {
+            // a file from before the copy isn't here: NotFound, which every caller already accepts (the main
+            // server's copy stays, as an unused file)
+            Some(l) => l.delete_stream(locations),
+            None => locations.map(|_| Err(standby_err())).boxed(),
+        }
     }
-    fn list(&self, _: Option<&ObjPath>) -> futures::stream::BoxStream<'static, object_store::Result<object_store::ObjectMeta>> {
+    fn list(&self, prefix: Option<&ObjPath>) -> futures::stream::BoxStream<'static, object_store::Result<object_store::ObjectMeta>> {
         use futures::StreamExt;
-        futures::stream::once(async { Err(standby_err()) }).boxed()
+        match &self.local {
+            Some(l) => l.list(prefix),
+            None => futures::stream::once(async { Err(standby_err()) }).boxed(),
+        }
     }
-    async fn list_with_delimiter(&self, _: Option<&ObjPath>) -> object_store::Result<object_store::ListResult> {
-        Err(standby_err())
+    async fn list_with_delimiter(&self, prefix: Option<&ObjPath>) -> object_store::Result<object_store::ListResult> {
+        self.local()?.list_with_delimiter(prefix).await
     }
-    async fn copy_opts(&self, _: &ObjPath, _: &ObjPath, _: object_store::CopyOptions) -> object_store::Result<()> {
-        Err(standby_err())
+    async fn copy_opts(&self, from: &ObjPath, to: &ObjPath, o: object_store::CopyOptions) -> object_store::Result<()> {
+        self.local()?.copy_opts(from, to, o).await.map_err(on_main)
     }
+}
+
+/// Standby with STANDBY_FILES_DIR: what's left under STANDBY_FILES_MAX_GB (None = no limit). Not on a normal server.
+pub async fn standby_room(state: &AppState) -> AppResult<Option<u64>> {
+    let gb = state.config.standby_files_max_gb;
+    if state.config.standby_files_dir().is_none() || !(gb.is_finite() && gb > 0.0) {
+        return Ok(None);
+    }
+    let used: u64 = state.store.list(None).map_ok(|m| m.size).try_fold(0u64, |a, n| async move { Ok(a + n) }).await?;
+    Ok(Some(((gb * 1e9) as u64).saturating_sub(used)))
 }

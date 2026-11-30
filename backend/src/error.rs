@@ -36,6 +36,9 @@ pub enum AppError {
     /// standby mode: there is no file store on this server
     #[error("files unavailable")]
     FilesUnavailable,
+    /// standby mode with its own upload folder: this file was uploaded before the copy and is on the main server only
+    #[error("file on the main server")]
+    FileOnMainServer,
     /// rate limited; seconds until the next attempt is allowed
     #[error("too many attempts")]
     TooManyRequests(u64),
@@ -60,6 +63,7 @@ impl From<object_store::Error> for AppError {
         match e {
             object_store::Error::NotFound { .. } => AppError::NotFound,
             object_store::Error::Generic { store: crate::files::STANDBY_STORE, .. } => AppError::FilesUnavailable,
+            object_store::Error::Generic { store: crate::files::STANDBY_MAIN_ONLY, .. } => AppError::FileOnMainServer,
             other => AppError::Internal(other.into()),
         }
     }
@@ -80,6 +84,7 @@ impl IntoResponse for AppError {
             // 413, not 507: a full budget is expected behaviour, not a server fault (5xx is logged and counted as one)
             AppError::StorageFull => (StatusCode::PAYLOAD_TOO_LARGE, "storage_full"),
             AppError::FilesUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "files_unavailable"),
+            AppError::FileOnMainServer => (StatusCode::SERVICE_UNAVAILABLE, "file_on_main_server"),
             AppError::TooManyRequests(secs) => {
                 let mut r = (StatusCode::TOO_MANY_REQUESTS, Json(json!({ "error": "too_many_attempts", "retry_after": secs }))).into_response();
                 if let Ok(v) = axum::http::HeaderValue::from_str(&secs.to_string()) {

@@ -51,9 +51,14 @@ fn process(bytes: Vec<u8>) -> Result<Vec<u8>, &'static str> {
 }
 
 pub async fn upload(State(state): State<AppState>, CurrentUser(u): CurrentUser, mut mp: Multipart) -> AppResult<Json<User>> {
-    if state.config.standby() {
+    if state.config.standby() && state.config.standby_files_dir().is_none() {
         return Err(AppError::FilesUnavailable); // before reading the upload
     }
+    if crate::files::standby_room(&state).await? == Some(0) {
+        return Err(AppError::StorageFull);
+    }
+    // one of UPLOAD_SLOTS, held while the picture is received and resized
+    let _slot = state.uploads.acquire().await.expect("semaphore never closed");
     let mut field = loop {
         match mp.next_field().await.map_err(|_| AppError::BadRequest("invalid_upload"))? {
             Some(f) if f.name() == Some("file") => break f,
