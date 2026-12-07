@@ -21,7 +21,9 @@ It works in English and Thai, in light and dark, and on phones, tablets and desk
 - In-app preview for images, PDF, Word, Excel, PowerPoint, Markdown, text, audio and video. Files never leave your server.
 - Archive and restore for cards, columns and boards; permanent delete when you mean it.
 - Swimlanes: split the board into rows by assignee, label, priority, status or department (each person picks their
-  own); drag a card to another lane to reassign, relabel or reprioritise it.
+  own); drag a card to another lane to reassign, relabel or reprioritise it, or add one straight into a lane.
+- My day, on the boards page: your overdue cards, what's due today and in the coming days, and what you've started,
+  across every board. Tick a card off from there. Choose what it shows in Profile → My day.
 - Time tracking: an estimate per card, a timer (one at a time, shown in the header) or time entered by hand, with
   totals on the card, per person in Analytics and in the CSV export.
 - Select several cards (Ctrl/⌘- or Shift-click, or *Select* in a card's menu on phones) and move, label, assign,
@@ -60,7 +62,8 @@ It works in English and Thai, in light and dark, and on phones, tablets and desk
   bundled notification).
 - Departments (Admin → Departments): put people in a department; it shows next to their name, and boards can be
   split into lanes by department.
-- Super admins manage users; each board has its own roles (Owner, Admin, Editor, Commenter, Viewer, or your own)
+- Super admins manage users and every board (Admin → Boards: settings, members, archive, delete, export, even for
+  boards they aren't on; such changes go to the audit log); each board has its own roles (Owner, Admin, Editor, Commenter, Viewer, or your own)
   built from a permission matrix. A role can be limited to the cards its members created, and to the columns they
   may add cards to (pick one column to send every new card there).
 - Sign in with username or email, two-factor sign-in with an authenticator app (optional, or required for everyone

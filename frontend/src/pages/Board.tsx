@@ -550,6 +550,8 @@ export function BoardPage() {
                 </Button>
               )
             }
+            onNewIn={canNew ? (listId) => setNewCard({ boardId, listId, due: null }) : undefined}
+            canNewIn={b.canCreateIn}
             itemMenu={(c, trigger) => (
               <CardContextMenu card={{ ...c, board_id: boardId }} b={b} onOpen={() => openCardId(c.id)} onNew={() => setNewCard({ boardId, listId: c.list_id, due: c.due_at })}>
                 {trigger}

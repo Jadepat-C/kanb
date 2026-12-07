@@ -9,6 +9,39 @@ need configuration changes or break your data, and the image tag `:1` follows th
 
 ## Unreleased
 
+## 0.5.0 (2026-12-07)
+
+### New
+- **My day**, on the boards page under "New board": your open cards across every board, grouped as overdue, due
+  today, coming up and started. Tick a card off to set its board's "done" status (and untick it if that was a
+  mistake), or click it to open it. The gear opens **Profile → My day**: show it or not, how many days to look ahead
+  (today only to 30 days), cards per group, the Overdue and Started groups, and whether cards you watch or created
+  count too. The choices are kept on your account, so they follow you to every device. API: `GET /api/me/agenda`,
+  and `my_day` on `PATCH /api/me`.
+- **Admin → Boards** manages any board, member or not: **Manage** opens the board's own settings (name, members and
+  roles, labels, statuses, templates, archive), and the row's menu (also right-click, or hold on a phone) has Open,
+  Add owner, Export, Archive or Restore, and Delete permanently. When a super admin changes a board they aren't a
+  member of (its settings, archive, restore or members), it's written to the audit log (Activity → Boards).
+- **Add cards in swimlanes**: every lane has "+ Add card" (new or from a template), and the card starts in that
+  lane: with that person, label, priority or status. In department lanes you pick who it's for from that department.
+- **Right-click menus** in swimlanes (column headers, empty space in a lane, lane titles) and on the Gantt chart
+  (bars, whole rows, column rows), like on the board.
+
+### Improved
+- **Press and hold for menus on phones** now works everywhere on a board, including the calendar's day list and
+  days on phones. On a phone, a menu opens from the left edge so it never runs off the screen.
+- **Remove a label or assignee** with the "−" on its chip in the card.
+- **"Waits for" takes several cards in a row**: search, pick, search again; the list stays open until you're done
+  (Enter picks the first match).
+- **Labels and Statuses in board settings** look the same, with a colour square that opens a palette.
+
+### Fixed
+- Label and status colours didn't show in board settings on Safari (Mac, iPhone and iPad).
+
+### Upgrading
+No configuration changes. The database gets one new column (each person's My day choices); it's added
+automatically when the app starts.
+
 ## 0.4.4 (2026-11-30)
 
 ### New

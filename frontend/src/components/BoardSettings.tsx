@@ -20,7 +20,7 @@ import type { CardTemplate, List, Role, UserBrief } from '../lib/types'
 import { toast, toastError, toastSuccess } from './toast'
 import { copyText } from '../lib/clipboard'
 import { DROP, MItem, MSep } from './menu'
-import { Avatar, Button, ColorPicker, Dialog, Field, Input, Menu, MenuContent, MenuTrigger, Toggle } from './ui'
+import { Avatar, Button, ColorPicker, ColorSwatch, Dialog, Field, Input, Menu, MenuContent, MenuTrigger, Toggle } from './ui'
 import { useDepartmentName } from '../lib/departments'
 
 type Tab = 'general' | 'members' | 'roles' | 'statuses' | 'labels' | 'templates' | 'notifications' | 'share' | 'archive'
@@ -30,11 +30,14 @@ export function BoardSettings({
   onOpenChange,
   b,
   boardId,
+  onGone,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
   b: BoardHelpers
   boardId: string
+  /** after the board is archived or deleted here (default: back to the boards page) */
+  onGone?: () => void
 }) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<Tab>('general')
@@ -60,7 +63,7 @@ export function BoardSettings({
           ))}
         </nav>
         <div className="min-h-[420px] min-w-0 flex-1 p-4 sm:p-5">
-          {tab === 'general' && <General b={b} boardId={boardId} onClose={() => onOpenChange(false)} />}
+          {tab === 'general' && <General b={b} boardId={boardId} onClose={() => onOpenChange(false)} onGone={onGone} />}
           {tab === 'members' && <Members b={b} boardId={boardId} />}
           {tab === 'roles' && <Roles b={b} boardId={boardId} />}
           {tab === 'statuses' && <Statuses b={b} boardId={boardId} />}
@@ -83,7 +86,7 @@ function useRefresh(boardId: string) {
   }
 }
 
-function General({ b, boardId, onClose }: { b: BoardHelpers; boardId: string; onClose: () => void }) {
+function General({ b, boardId, onClose, onGone }: { b: BoardHelpers; boardId: string; onClose: () => void; onGone?: () => void }) {
   const { data: me } = useMe()
   const [savingTpl, setSavingTpl] = useState(false)
   const { t } = useTranslation()
@@ -100,8 +103,14 @@ function General({ b, boardId, onClose }: { b: BoardHelpers; boardId: string; on
     onError: toastError,
   })
   const [confirm, setConfirm] = useState<'archive' | 'purge' | null>(null)
-  const archive = () => api.del(`/boards/${boardId}`).then(() => (refresh(), onClose(), nav('/')), toastError)
-  const purge = () => api.del(`/boards/${boardId}/permanent`).then(() => (refresh(), onClose(), nav('/')), toastError)
+  const gone = () => {
+    refresh()
+    onClose()
+    if (onGone) onGone()
+    else nav('/')
+  }
+  const archive = () => api.del(`/boards/${boardId}`).then(gone, toastError)
+  const purge = () => api.del(`/boards/${boardId}/permanent`).then(gone, toastError)
   return (
     <div className="max-w-md space-y-4">
       <Field label={t('common.name')}>
@@ -557,34 +566,26 @@ function Labels({ b, boardId }: { b: BoardHelpers; boardId: string }) {
   const del = useMutation({ mutationFn: (id: string) => api.del(`/labels/${id}`), onSuccess: refresh, onError: toastError })
   return (
     <div className="max-w-lg space-y-4">
+      <p className="text-xs text-muted">{t('settings.labelHint')}</p>
       <div className="space-y-2">
         {b.data!.labels.map((l) => (
           <div key={l.id} className="flex items-center gap-2">
-            <span className="h-6 w-6 shrink-0 rounded" style={{ background: l.color }} />
+            <ColorSwatch value={l.color} colors={COLORS} disabled={!can} onChange={(color) => update.mutate({ id: l.id, color })} />
             <Input
+              key={l.name}
               defaultValue={l.name}
               disabled={!can}
               onBlur={(e) => e.currentTarget.value.trim() && e.currentTarget.value !== l.name && update.mutate({ id: l.id, name: e.currentTarget.value })}
               className="h-8"
             />
             {can && (
-              <>
-                <select
-                  value={l.color}
-                  onChange={(e) => update.mutate({ id: l.id, color: e.target.value })}
-                  className="h-8 rounded-md border border-line bg-surface px-1 text-xs"
-                  style={{ color: l.color }}
-                >
-                  {['#64748b', '#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#0ea5e9', '#2f5bd3', '#a855f7', '#ec4899'].map((c) => (
-                    <option key={c} value={c} style={{ color: c }}>
-                      ●
-                    </option>
-                  ))}
-                </select>
-                <button onClick={async () => (await ask({ title: t('common.delete'), message: t('settings.deleteLabelMsg', { name: l.name }), confirmLabel: t('common.delete'), danger: true })) && del.mutate(l.id)} className="rounded p-1.5 text-muted hover:text-red-600 cursor-pointer">
-                  <Trash2 size={15} />
-                </button>
-              </>
+              <button
+                onClick={async () => (await ask({ title: t('common.delete'), message: t('settings.deleteLabelMsg', { name: l.name }), confirmLabel: t('common.delete'), danger: true })) && del.mutate(l.id)}
+                title={t('common.delete')}
+                className="rounded p-1.5 text-muted hover:text-red-600 cursor-pointer"
+              >
+                <Trash2 size={15} />
+              </button>
             )}
           </div>
         ))}
@@ -598,7 +599,7 @@ function Labels({ b, boardId }: { b: BoardHelpers; boardId: string }) {
           }}
         >
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('settings.newLabel')} />
-          <ColorPicker value={color} onChange={setColor} />
+          <ColorPicker value={color} onChange={setColor} colors={COLORS} />
           <Button variant="primary">
             <Plus size={14} /> {t('common.create')}
           </Button>
@@ -634,19 +635,7 @@ function Statuses({ b, boardId }: { b: BoardHelpers; boardId: string }) {
       <div className="space-y-2">
         {list.map((st, i) => (
           <div key={st.id} className="flex items-center gap-2">
-            <select
-              value={st.color}
-              disabled={!can}
-              onChange={(e) => update.mutate({ id: st.id, color: e.target.value })}
-              className="h-8 w-12 rounded-md border border-line bg-surface text-center text-lg"
-              style={{ color: st.color }}
-            >
-              {[...new Set([st.color, ...COLORS])].map((c) => (
-                <option key={c} value={c} style={{ color: c }}>
-                  ●
-                </option>
-              ))}
-            </select>
+            <ColorSwatch value={st.color} colors={COLORS} disabled={!can} onChange={(color) => update.mutate({ id: st.id, color })} />
             <Input
               key={st.name}
               defaultValue={st.name}
@@ -666,7 +655,11 @@ function Statuses({ b, boardId }: { b: BoardHelpers; boardId: string }) {
                 <button disabled={i === list.length - 1} onClick={() => update.mutate({ id: st.id, index: i + 1 })} className="rounded p-1.5 text-muted enabled:hover:bg-black/5 disabled:opacity-30 enabled:cursor-pointer dark:enabled:hover:bg-white/10">
                   <ArrowDown size={15} />
                 </button>
-                <button onClick={async () => (await ask({ title: t('common.delete'), message: t('settings.deleteStatusMsg', { name: st.name }), confirmLabel: t('common.delete'), danger: true })) && del.mutate(st.id)} className="rounded p-1.5 text-muted hover:text-red-600 cursor-pointer">
+                <button
+                  onClick={async () => (await ask({ title: t('common.delete'), message: t('settings.deleteStatusMsg', { name: st.name }), confirmLabel: t('common.delete'), danger: true })) && del.mutate(st.id)}
+                  title={t('common.delete')}
+                  className="rounded p-1.5 text-muted hover:text-red-600 cursor-pointer"
+                >
                   <Trash2 size={15} />
                 </button>
               </>
@@ -683,7 +676,7 @@ function Statuses({ b, boardId }: { b: BoardHelpers; boardId: string }) {
           }}
         >
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('settings.newStatus')} />
-          <ColorPicker value={color} onChange={setColor} />
+          <ColorPicker value={color} onChange={setColor} colors={COLORS} />
           <Button variant="primary">
             <Plus size={14} /> {t('common.create')}
           </Button>

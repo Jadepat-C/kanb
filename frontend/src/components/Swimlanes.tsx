@@ -6,6 +6,9 @@
  * members' names, the labels' names); a card's department is that of this first assignee. Dragging a card to another
  * lane changes that field: the lane it came from is swapped for the new one (other assignees or labels stay), and the
  * "none" lane clears the field. Department lanes can't be changed by dragging (a card has no department of its own).
+ *
+ * A card added in a lane gets that lane's value: its assignee, label, priority or status. In a department lane it is
+ * assigned to someone from that department (me if I'm in it, otherwise whoever is picked under the title box).
  */
 import {
   closestCorners,
@@ -21,18 +24,22 @@ import {
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ChevronDown, ChevronRight } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, LayoutTemplate, Plus } from 'lucide-react'
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../lib/api'
+import { useMe } from '../lib/auth'
 import type { BoardHelpers, Viewer } from '../lib/board'
 import { useDepartments } from '../lib/departments'
 import { useDragSensors } from '../lib/dnd'
-import type { CardSummary, List } from '../lib/types'
+import { templateDue, type CardSummary, type CardTemplate, type List, type Member } from '../lib/types'
 import { avatarUrl, label as userLabel } from '../lib/user'
 import { CardGhost, CardTile } from './CardTile'
-import { toast, toastError } from './toast'
-import { Avatar } from './ui'
+import { ColumnMenuItems, QuickAdd, useColumnActions } from './Column'
+import { askText } from './dialogs'
+import { ContextMenu, CTX, DROP, keepFocusAfterClose, MItem, MSep, MSub, type MenuKit } from './menu'
+import { toast, toastError, toastSuccess } from './toast'
+import { Avatar, Menu, MenuContent, MenuTrigger } from './ui'
 
 export type LaneBy = 'assignee' | 'label' | 'priority' | 'status' | 'department'
 export const LANE_OPTIONS: LaneBy[] = ['assignee', 'label', 'priority', 'status', 'department']
@@ -286,6 +293,77 @@ export function Swimlanes({
     })
   const columnTotal = (l: List) => (full[l.id] ?? []).length
 
+  // ── adding a card in a lane ──
+  const meId = useMe().data?.id
+  const uniq = (ids: string[]) => [...new Set(ids)]
+  /** board members in a department lane: who a card added there can be assigned to (me first, if I'm one) */
+  const deptMembers = (lane: string): Member[] =>
+    data.members.filter((m) => m.department_id === lane).sort((x, y) => (x.user_id === meId ? -1 : y.user_id === meId ? 1 : 0))
+  /** what giving a new card this lane's value needs; null: nothing to change (the "none" lanes, the board's first status) */
+  const lanePerm = (lane: string): string | null => {
+    switch (by) {
+      case 'assignee':
+      case 'department':
+        return lane === 'none' ? null : 'cards.assign'
+      case 'label':
+        return lane === 'none' ? null : 'cards.labels'
+      case 'priority':
+        return lane === '0' ? null : 'cards.edit'
+      case 'status':
+        return lane === data.statuses[0]?.id ? null : 'cards.status'
+    }
+  }
+  /** may add a card that lands in this lane: a new card is my own, so the plain permission is enough */
+  const canAddIn = (lane: string, list: string) => {
+    if (!b.canCreateIn(list)) return false
+    const perm = lanePerm(lane)
+    if (perm && !b.can(perm)) return false
+    return by !== 'department' || lane === 'none' || deptMembers(lane).length > 0
+  }
+  /** gives a new card its lane's value (merged into what a template already set) */
+  const fillLane = (c: CardSummary, lane: string, assignee?: string): Promise<unknown> => {
+    switch (by) {
+      case 'assignee':
+        return lane === 'none' ? Promise.resolve() : api.put(`/cards/${c.id}/assignees`, { ids: uniq([...c.assignee_ids, lane]) })
+      case 'department': {
+        const who = assignee ?? deptMembers(lane)[0]?.user_id
+        return lane === 'none' || !who ? Promise.resolve() : api.put(`/cards/${c.id}/assignees`, { ids: uniq([...c.assignee_ids, who]) })
+      }
+      case 'label':
+        return lane === 'none' ? Promise.resolve() : api.put(`/cards/${c.id}/labels`, { ids: uniq([...c.label_ids, lane]) })
+      case 'priority':
+        return c.priority === Number(lane) ? Promise.resolve() : api.patch(`/cards/${c.id}`, { priority: Number(lane) })
+      case 'status': {
+        const to = lane === 'none' ? null : lane
+        return c.status_id === to ? Promise.resolve() : api.patch(`/cards/${c.id}`, { status_id: to })
+      }
+    }
+  }
+  const [adding, setAdding] = useState<string | null>(null) // the cell with the title box open
+  /** the first unfolded column a card can be added to in this lane */
+  const firstAddable = (lane: string) => lists.find((l) => !l.folded && canAddIn(lane, l.id))?.id
+  const expand = (k: string) =>
+    setCollapsed((s) => {
+      const n = new Set(s)
+      n.delete(k)
+      return n
+    })
+  const fromTemplate = async (tp: CardTemplate, lane: string, list: string) => {
+    try {
+      const c = await api.post<CardSummary>(`/lists/${list}/cards`, { title: '', template_id: tp.id, due_at: templateDue(tp), at: 'bottom' })
+      try {
+        await fillLane(c, lane)
+      } catch (err) {
+        toastError(err)
+      }
+      await qc.invalidateQueries({ queryKey: ['board', boardId] })
+      toastSuccess(t('toast.cardCreated', { title: c.title }))
+      onOpen(c.id) // open it right away so it can be renamed / filled in
+    } catch (err) {
+      toastError(err)
+    }
+  }
+
   return (
     <DndContext
       sensors={sensors}
@@ -299,27 +377,17 @@ export function Swimlanes({
         <div className="w-max min-w-full">
           {/* the columns, once, above every lane */}
           <div className="sticky top-0 z-20 flex gap-3 bg-[var(--bg)] pb-2 pt-4">
-            {lists.map((l) => {
-              const over = !!l.wip_limit && columnTotal(l) > l.wip_limit
-              return (
-                <div key={l.id} className={clsx('flex shrink-0 items-center gap-1.5 rounded-lg bg-column px-3 py-2', l.folded ? 'w-10' : 'w-[288px]')} title={l.name}>
-                  {l.color && <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: l.color }} />}
-                  {!l.folded && <span className="flex-1 truncate text-sm font-semibold">{l.name}</span>}
-                  {!l.folded && (
-                    <span className={clsx('text-xs tabular-nums', over ? 'font-semibold text-red-600 dark:text-red-400' : 'text-muted')}>
-                      {columnTotal(l)}
-                      {l.wip_limit ? ` / ${l.wip_limit}` : ''}
-                    </span>
-                  )}
-                </div>
-              )
-            })}
+            {lists.map((l) => (
+              <ColumnHeader key={l.id} list={l} b={b} boardId={boardId} total={columnTotal(l)} shown={(visible[l.id] ?? []).length} onOpen={onOpen} />
+            ))}
           </div>
           {lanes.map((lane) => {
             const shut = collapsed.has(lane.key)
             const n = laneCount(lane.key)
             return (
               <section key={lane.key} className="mb-3" aria-label={lane.name}>
+                <ContextMenu
+                  trigger={
                 <button
                   onClick={() => toggle(lane.key)}
                   className="sticky left-0 mb-1.5 flex max-w-[calc(100vw-2rem)] items-center gap-1.5 rounded-md px-1 py-1 text-sm font-semibold hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
@@ -333,6 +401,26 @@ export function Swimlanes({
                   </span>
                   <span className="text-xs font-normal text-muted tabular-nums">{n}</span>
                 </button>
+                  }
+                >
+                  {firstAddable(lane.key) && (
+                    <>
+                      <MItem M={CTX} onSelect={() => (keepFocusAfterClose(), expand(lane.key), setAdding(cellKey(lane.key, firstAddable(lane.key)!)))}>
+                        <Plus size={14} /> {t('lanes.newInLane')}
+                      </MItem>
+                      <MSep M={CTX} />
+                    </>
+                  )}
+                  <MItem M={CTX} onSelect={() => toggle(lane.key)}>
+                    {shut ? <ChevronsUpDown size={14} /> : <ChevronsDownUp size={14} />} {shut ? t('lanes.expand') : t('lanes.collapse')}
+                  </MItem>
+                  <MItem M={CTX} onSelect={() => setCollapsed(new Set(lanes.map((x) => x.key)))}>
+                    <ChevronsDownUp size={14} /> {t('lanes.collapseAll')}
+                  </MItem>
+                  <MItem M={CTX} onSelect={() => setCollapsed(new Set())}>
+                    <ChevronsUpDown size={14} /> {t('lanes.expandAll')}
+                  </MItem>
+                </ContextMenu>
                 {!shut && (
                   <div className="flex gap-3 border-b border-line pb-3">
                     {lists.map((l) =>
@@ -342,6 +430,14 @@ export function Swimlanes({
                         <Cell
                           key={l.id}
                           id={cellKey(lane.key, l.id)}
+                          boardId={boardId}
+                          listId={l.id}
+                          adding={adding === cellKey(lane.key, l.id)}
+                          setAdding={(on) => setAdding(on ? cellKey(lane.key, l.id) : null)}
+                          canAdd={canAddIn(lane.key, l.id)}
+                          onTemplate={(tp) => fromTemplate(tp, lane.key, l.id)}
+                          fill={(c, who) => fillLane(c, lane.key, who)}
+                          pickFrom={by === 'department' && lane.key !== 'none' ? deptMembers(lane.key) : undefined}
                           cards={(shown[cellKey(lane.key, l.id)] ?? []).map((id) => cardsById.get(id)).filter((c): c is CardSummary => !!c)}
                           b={b}
                           onOpen={onOpen}
@@ -364,27 +460,149 @@ export function Swimlanes({
 
 function Cell({
   id,
+  boardId,
+  listId,
   cards,
   b,
   onOpen,
   dragDisabled,
   viewersByCard,
+  adding,
+  setAdding,
+  canAdd,
+  onTemplate,
+  fill,
+  pickFrom,
 }: {
   id: string
+  boardId: string
+  listId: string
   cards: CardSummary[]
   b: BoardHelpers
   onOpen: (id: string) => void
   dragDisabled: boolean
   viewersByCard: Map<string, Viewer[]>
+  adding: boolean
+  setAdding: (on: boolean) => void
+  canAdd: boolean
+  onTemplate: (tp: CardTemplate) => void
+  /** gives a new card this lane's value; `who` is the assignee picked in a department lane */
+  fill: (c: CardSummary, who?: string) => Promise<unknown>
+  /** a department lane: the people a new card can be assigned to (the first is the default) */
+  pickFrom?: Member[]
 }) {
+  const { t } = useTranslation()
   const drop = useDroppable({ id: `drop:${id}` })
-  return (
+  const [who, setWho] = useState('')
+  const assignee = pickFrom?.some((m) => m.user_id === who) ? who : pickFrom?.[0]?.user_id
+  const openAdd = useCallback(() => setAdding(true), [setAdding])
+  const templates = b.data?.templates ?? []
+  // the "New card" items: in the "+ Add card" menu and the cell's right-click menu
+  const newItems = (M: MenuKit) => (
+    <>
+      <MItem M={M} onSelect={() => (keepFocusAfterClose(), setAdding(true))}>
+        <Plus size={14} /> {t('board.newCard')}
+      </MItem>
+      {templates.length ? (
+        <MSub M={M} icon={<LayoutTemplate size={14} />} label={t('templates.newFrom')}>
+          {templates.map((tp) => (
+            <MItem key={tp.id} M={M} onSelect={() => onTemplate(tp)}>
+              {tp.name}
+            </MItem>
+          ))}
+        </MSub>
+      ) : (
+        <MItem M={M} disabled>
+          <LayoutTemplate size={14} /> {t('templates.noneYet')}
+        </MItem>
+      )}
+    </>
+  )
+  const cell = (
     <div ref={drop.setNodeRef} className={clsx('flex min-h-16 w-[288px] shrink-0 flex-col gap-2 rounded-xl bg-column p-2', drop.isOver && 'ring-2 ring-accent/40')}>
       <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         {cards.map((c) => (
-          <CardTile key={c.id} card={c} b={b} onOpen={onOpen} disabled={dragDisabled} viewers={viewersByCard.get(c.id)} />
+          <CardTile key={c.id} card={c} b={b} onOpen={onOpen} disabled={dragDisabled} onNew={canAdd ? openAdd : undefined} viewers={viewersByCard.get(c.id)} />
         ))}
       </SortableContext>
+      {adding && (
+        <QuickAdd listId={listId} boardId={boardId} at="bottom" onDone={() => setAdding(false)} onCreated={(c) => fill(c, assignee).catch(toastError)}>
+          {pickFrom && pickFrom.length > 0 && (
+            <label className="flex items-center gap-2 text-xs text-muted">
+              {t('lanes.assignTo')}
+              <select
+                value={assignee}
+                onChange={(e) => setWho(e.target.value)}
+                className="h-7 min-w-0 flex-1 rounded-md border border-line bg-surface px-1.5 text-xs text-[var(--text)]"
+              >
+                {pickFrom.map((m) => (
+                  <option key={m.user_id} value={m.user_id}>
+                    {userLabel(m)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </QuickAdd>
+      )}
+      {canAdd && !adding && (
+        <Menu>
+          <MenuTrigger asChild>
+            <button className="mt-auto flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer">
+              <Plus size={14} /> {t('board.addCard')}
+            </button>
+          </MenuTrigger>
+          <MenuContent align="start">{newItems(DROP)}</MenuContent>
+        </Menu>
+      )}
     </div>
+  )
+  return canAdd ? <ContextMenu trigger={cell}>{newItems(CTX)}</ContextMenu> : cell
+}
+
+/** A column's name above the lanes, with the column's menu on right-click (or a long press). */
+function ColumnHeader({
+  list,
+  b,
+  boardId,
+  total,
+  shown,
+  onOpen,
+}: {
+  list: List
+  b: BoardHelpers
+  boardId: string
+  total: number
+  shown: number
+  onOpen: (id: string) => void
+}) {
+  const { t } = useTranslation()
+  const actions = useColumnActions(list, boardId, total, onOpen)
+  const over = !!list.wip_limit && total > list.wip_limit
+  const rename = async () => {
+    const v = await askText({ title: t('common.rename'), label: t('board.listName'), defaultValue: list.name })
+    if (v?.trim() && v.trim() !== list.name) actions.update.mutate({ name: v.trim() })
+  }
+  return (
+    <ContextMenu
+      trigger={
+        <div
+          className={clsx('flex shrink-0 items-center gap-1.5 rounded-lg bg-column px-3 py-2', list.folded ? 'w-10 cursor-pointer' : 'w-[288px]')}
+          title={list.name}
+          onClick={list.folded ? () => actions.update.mutate({ folded: false }) : undefined}
+        >
+          {list.color && <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: list.color }} />}
+          {!list.folded && <span className="flex-1 truncate text-sm font-semibold">{list.name}</span>}
+          {!list.folded && (
+            <span className={clsx('text-xs tabular-nums', over ? 'font-semibold text-red-600 dark:text-red-400' : 'text-muted')}>
+              {total}
+              {list.wip_limit ? ` / ${list.wip_limit}` : ''}
+            </span>
+          )}
+        </div>
+      }
+    >
+      <ColumnMenuItems M={CTX} list={list} b={b} cardCount={shown} totalCount={total} actions={actions} onRename={rename} />
+    </ContextMenu>
   )
 }

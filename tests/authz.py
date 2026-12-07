@@ -402,6 +402,7 @@ CASES = [
     Case("PATCH", "/time/{time}", "editor", {"note": "changed"}, fresh="time", note="the editor's own entry; owners manage the board"),
     Case("DELETE", "/time/{time}", "editor", fresh="time"),
     Case("GET", "/me/timer", "outsider"),
+    Case("GET", "/me/agenda", "outsider"),
     Case("GET", "/me/tokens", "outsider"),
     Case("POST", "/me/tokens", "outsider", {"name": "authz", "scope": "read", "expires_days": 1}),
     Case("DELETE", "/me/tokens/{token}", "none", fresh="token", note="someone else's API token"),
@@ -569,8 +570,8 @@ def main() -> int:
         checked += n
         problems.extend(msgs)
 
-        # 12. departments, time tracking, API tokens
-        for flow in (departments_flow, time_flow, tokens_flow):
+        # 12. departments, time tracking, My day, Admin → Boards, API tokens
+        for flow in (departments_flow, time_flow, agenda_flow, admin_boards_flow, tokens_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1203,6 +1204,94 @@ def time_flow(w: World, f: dict):
     expect("a public link shows no time tracking", all(k.get("time_minutes", 0) == 0 and k.get("estimate_minutes") is None for k in pub["cards"]))
     o.ok("PUT", f"/boards/{f['board']}/share", {"enabled": False})
     e.ok("DELETE", f"/time/{entry}")
+    return n[0], problems
+
+
+def agenda_flow(w: World, f: dict):
+    """My day: my own open cards due soon, and only on boards I'm still a member of."""
+    import datetime as dt
+    expect, problems, n = checker("my day")
+    o, e, v, x = w.people["owner"], w.people["editor"], w.people["viewer"], w.extra
+    when = lambda days: (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=days)).isoformat()
+    mk = lambda title, days: o.ok("POST", f"/lists/{f['list']}/cards", {"title": title, "due_at": when(days)})["id"]
+    soon, late, past, theirs = mk("authz agenda soon", 2), mk("authz agenda late", 30), mk("authz agenda past", -40), mk("authz agenda x", 1)
+    for c in (soon, late, past):
+        o.ok("PUT", f"/cards/{c}/assignees", {"ids": [e.id]})
+    ids = lambda who: {k["id"] for k in who.ok("GET", "/me/agenda")}
+    mine = e.ok("GET", "/me/agenda")
+    got = {k["id"] for k in mine}
+    expect("a card due in two days is on my list", soon in got)
+    expect("so is one overdue for weeks", past in got)
+    expect("one due in a month isn't", late not in got)
+    expect("someone else's list doesn't have my cards", not ({soon, past} & ids(v)))
+    row = next((k for k in mine if k["id"] == soon), {})
+    expect("it can be ticked off (a done status, and I may change the status)", bool(row.get("done_status_id")) and row.get("can_status") is True)
+    done = row.get("done_status_id")
+    if done:
+        e.ok("PATCH", f"/cards/{soon}", {"status_id": done})
+        expect("a finished card drops off", soon not in ids(e))
+    # a viewer can't change the status, and leaving the board takes its cards off the list
+    if o.call("POST", f"/boards/{f['board']}/members", {"user_id": x.id, "role_id": f["role_viewer"]})[0] == 409:
+        o.ok("PATCH", f"/boards/{f['board']}/members/{x.id}", {"role_id": f["role_viewer"]})
+    o.ok("PUT", f"/cards/{theirs}/assignees", {"ids": [x.id]})
+    xr = next((k for k in x.ok("GET", "/me/agenda") if k["id"] == theirs), None)
+    expect("a viewer's card is listed without the tick box", xr is not None and xr["can_status"] is False)
+    o.ok("DELETE", f"/boards/{f['board']}/members/{x.id}")
+    expect("after leaving the board its cards are gone from my list", theirs not in ids(x))
+    o.ok("POST", f"/boards/{f['board']}/members", {"user_id": x.id, "role_id": f["role_viewer"]})
+    # choices (Profile → My day): odd values are refused; watched cards only when asked for; a shorter look-ahead
+    expect("an unknown look-ahead is refused", e.call("PATCH", "/me", {"my_day": {"days": 99}})[0] == 400)
+    expect("unknown choices are refused", e.call("PATCH", "/me", {"my_day": {"nope": True}})[0] in (400, 422))
+    watched = mk("authz agenda watched", 1)
+    e.ok("PUT", f"/cards/{watched}/watch", {"watching": True})
+    expect("a watched card isn't listed by default", watched not in ids(e))
+    e.ok("PATCH", "/me", {"my_day": {"watching": True, "days": 30}})
+    got = {k["id"]: k for k in e.ok("GET", "/me/agenda")}
+    expect("it is once I ask for watched cards", got.get(watched, {}).get("reason") == "watching")
+    expect("a 30-day look-ahead takes in the card due in a month", late in got)
+    e.ok("PATCH", "/me", {"my_day": {}})
+    expect("back to the defaults", e.ok("GET", "/me")["my_day"] == {"show": True, "days": 7, "watching": False, "created": False, "overdue": True, "started": True, "per_group": 5})
+    for c in (soon, late, past, theirs, watched):
+        o.call("DELETE", f"/cards/{c}")
+    return n[0], problems
+
+
+def admin_boards_flow(w: World, f: dict):
+    """Admin → Boards: a super admin manages someone else's board through the board endpoints, without joining it,
+    and each change is in the audit log. The board's own owner changing it leaves no audit entry."""
+    expect, problems, n = checker("admin boards")
+    a, o, x = w.admin, w.people["owner"], w.extra
+    b = o.ok("POST", "/boards", {"name": "authz admin manage " + RUN, "description": "", "lists": ["Todo"]})["id"]
+    audit = lambda: [e for e in a.ok("GET", "/admin/audit?topic=boards")["entries"] if e.get("target_id") == b]
+    kinds = lambda: [e["kind"] for e in audit()]
+    d = a.ok("GET", f"/boards/{b}")
+    expect("an admin can open a board they aren't on", d["board"]["id"] == b and a.id not in {m["user_id"] for m in d["members"]})
+    editor = next(r["id"] for r in d["roles"] if not r["is_owner"])
+    owner_role = next(r["id"] for r in d["roles"] if r["is_owner"])
+    a.ok("PATCH", f"/boards/{b}", {"name": "authz admin renamed " + RUN})
+    e = next((e for e in audit() if e["kind"] == "board_updated"), {})
+    expect("renaming it is logged, with the old name", e.get("data", {}).get("from") == "authz admin manage " + RUN)
+    a.ok("POST", f"/boards/{b}/members", {"user_id": x.id, "role_id": editor})
+    a.ok("PATCH", f"/boards/{b}/members/{x.id}", {"user_id": x.id, "role_id": owner_role})
+    expect("adding a member and changing their role are logged", {"board_member_added", "board_member_changed"} <= set(kinds()))
+    a.ok("PATCH", f"/boards/{b}/members/{x.id}", {"user_id": x.id, "role_id": editor})
+    expect("the last owner can't be demoted, even by an admin", a.call("PATCH", f"/boards/{b}/members/{o.id}", {"user_id": o.id, "role_id": editor})[0] == 409)
+    expect("nor removed", a.call("DELETE", f"/boards/{b}/members/{o.id}")[0] == 409)
+    a.ok("DELETE", f"/boards/{b}/members/{x.id}")
+    expect("removing a member is logged", "board_member_removed" in kinds())
+    before = len(audit())
+    o.ok("PATCH", f"/boards/{b}", {"description": "the owner's own change"})
+    o.ok("POST", f"/boards/{b}/members", {"user_id": x.id, "role_id": editor})
+    o.ok("DELETE", f"/boards/{b}/members/{x.id}")
+    expect("the owner's own changes aren't in the audit log", len(audit()) == before)
+    a.ok("DELETE", f"/boards/{b}")
+    expect("archiving it is logged", "board_archived" in kinds())
+    expect("an archived board can't be opened for settings", a.call("GET", f"/boards/{b}")[0] == 404)
+    a.ok("POST", f"/boards/{b}/restore")
+    expect("restoring it is logged", "board_restored" in kinds())
+    expect("the admin still isn't a member", a.id not in {m["user_id"] for m in a.ok("GET", f"/boards/{b}")["members"]})
+    a.ok("DELETE", f"/boards/{b}/permanent")
+    expect("deleting it is logged", "board_deleted" in kinds())
     return n[0], problems
 
 

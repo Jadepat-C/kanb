@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Bell, CalendarDays, Camera, Code, KeyRound, Trash2, UserRound } from 'lucide-react'
+import { MyDaySettings } from '../components/MyDay'
+import { Bell, CalendarDays, Camera, Code, KeyRound, Sun, Trash2, UserRound } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
@@ -63,6 +64,7 @@ export function Profile() {
             account: UserRound,
             security: KeyRound,
             notifications: Bell,
+            myday: Sun,
             calendar: CalendarDays,
             api: Code,
           }[k]
@@ -178,6 +180,7 @@ export function Profile() {
           </>
         )}
         {tab === 'notifications' && <NotificationPrefs me={me} />}
+        {tab === 'myday' && <MyDaySettings me={me} />}
         {tab === 'calendar' && <CalendarFeed />}
         {tab === 'api' && <ApiTokens />}
       </div>
@@ -185,7 +188,7 @@ export function Profile() {
   )
 }
 
-const TABS = ['account', 'security', 'notifications', 'calendar', 'api'] as const
+const TABS = ['account', 'security', 'notifications', 'myday', 'calendar', 'api'] as const
 type Tab = (typeof TABS)[number]
 
 /** Profile picture: click or drop an image; the server crops it to a square and strips photo metadata. */

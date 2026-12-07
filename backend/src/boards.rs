@@ -371,11 +371,14 @@ pub struct UpdateBoard {
 pub async fn update_board(
     State(state): State<AppState>,
     CurrentUser(u): CurrentUser,
+    crate::audit::ClientIp(ip): crate::audit::ClientIp,
     Path(id): Path<Uuid>,
     Json(r): Json<UpdateBoard>,
 ) -> AppResult<Json<Board>> {
     check_color(r.color.as_deref())?;
-    board_access(&state.db, &u, id).await?.require(perms::BOARD_MANAGE)?;
+    let access = board_access(&state.db, &u, id).await?;
+    access.require(perms::BOARD_MANAGE)?;
+    let (old_name,): (String,) = sqlx::query_as("SELECT name FROM boards WHERE id = $1").bind(id).fetch_one(&state.db).await?;
     if r.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
         return Err(AppError::BadRequest("name_required"));
     }
@@ -390,6 +393,11 @@ pub async fn update_board(
     .fetch_one(&state.db)
     .await?;
     state.hub.notify(id, "board", None, u.id);
+    let mut data = serde_json::json!({ "board_name": b.name });
+    if b.name != old_name {
+        data["from"] = old_name.into();
+    }
+    admin_audit(&state, &u, &access, "board_updated", id, ip.as_deref(), data).await;
     Ok(Json(b))
 }
 
@@ -397,22 +405,28 @@ pub async fn update_board(
 pub async fn delete_board(
     State(state): State<AppState>,
     CurrentUser(u): CurrentUser,
+    crate::audit::ClientIp(ip): crate::audit::ClientIp,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<serde_json::Value>> {
-    board_access(&state.db, &u, id).await?.require(perms::BOARD_ARCHIVE)?;
+    let access = board_access(&state.db, &u, id).await?;
+    access.require(perms::BOARD_ARCHIVE)?;
     sqlx::query("UPDATE boards SET archived_at = now() WHERE id = $1").bind(id).execute(&state.db).await?;
     state.hub.notify(id, "board_deleted", None, u.id);
+    admin_audit(&state, &u, &access, "board_archived", id, ip.as_deref(), serde_json::json!({})).await;
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
 pub async fn restore_board(
     State(state): State<AppState>,
     CurrentUser(u): CurrentUser,
+    crate::audit::ClientIp(ip): crate::audit::ClientIp,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<serde_json::Value>> {
-    crate::perms::board_access_incl_archived(&state.db, &u, id).await?.require(perms::BOARD_ARCHIVE)?;
+    let access = crate::perms::board_access_incl_archived(&state.db, &u, id).await?;
+    access.require(perms::BOARD_ARCHIVE)?;
     sqlx::query("UPDATE boards SET archived_at = NULL, updated_at = now() WHERE id = $1").bind(id).execute(&state.db).await?;
     state.hub.notify(id, "board", None, u.id);
+    admin_audit(&state, &u, &access, "board_restored", id, ip.as_deref(), serde_json::json!({})).await;
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
@@ -1032,6 +1046,32 @@ async fn check_role_on_board(state: &AppState, role_id: Uuid, board_id: Uuid) ->
 }
 
 /// Only owners (or super admins) may grant or take away the owner role.
+/// A super admin changing a board they aren't a member of (Admin → Boards) leaves an entry in the admin audit log;
+/// the board's own members changing it don't (that's what the board's activity is for).
+async fn admin_audit(
+    state: &AppState,
+    u: &crate::auth::User,
+    access: &perms::BoardAccess,
+    kind: &str,
+    board_id: Uuid,
+    ip: Option<&str>,
+    mut data: serde_json::Value,
+) {
+    if !u.is_super_admin || access.role_id.is_some() {
+        return;
+    }
+    if data.get("board_name").is_none() {
+        if let Ok(Some((name,))) = sqlx::query_as::<_, (String,)>("SELECT name FROM boards WHERE id = $1").bind(board_id).fetch_optional(&state.db).await {
+            data["board_name"] = name.into();
+        }
+    }
+    crate::audit::log(state, Some(u.id), kind, Some(board_id), ip, data).await;
+}
+
+async fn role_name(state: &AppState, role_id: Uuid) -> Option<String> {
+    sqlx::query_as::<_, (String,)>("SELECT name FROM board_roles WHERE id = $1").bind(role_id).fetch_optional(&state.db).await.ok().flatten().map(|r| r.0)
+}
+
 fn guard_owner_change(access: &perms::BoardAccess, touches_owner: bool) -> AppResult<()> {
     if touches_owner && !access.is_owner {
         return Err(AppError::Forbidden);
@@ -1063,6 +1103,7 @@ async fn member_is_owner(state: &AppState, board_id: Uuid, user_id: Uuid) -> App
 pub async fn add_member(
     State(state): State<AppState>,
     CurrentUser(u): CurrentUser,
+    crate::audit::ClientIp(ip): crate::audit::ClientIp,
     Path(board_id): Path<Uuid>,
     Json(r): Json<MemberReq>,
 ) -> AppResult<Json<serde_json::Value>> {
@@ -1082,12 +1123,15 @@ pub async fn add_member(
             e => e,
         })?;
     state.hub.notify(board_id, "member", None, u.id);
+    let role = role_name(&state, r.role_id).await;
+    admin_audit(&state, &u, &access, "board_member_added", board_id, ip.as_deref(), serde_json::json!({ "user_id": user_id, "role": role })).await;
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
 pub async fn update_member(
     State(state): State<AppState>,
     CurrentUser(u): CurrentUser,
+    crate::audit::ClientIp(ip): crate::audit::ClientIp,
     Path((board_id, user_id)): Path<(Uuid, Uuid)>,
     Json(r): Json<MemberReq>,
 ) -> AppResult<Json<serde_json::Value>> {
@@ -1106,12 +1150,15 @@ pub async fn update_member(
         .execute(&state.db)
         .await?;
     state.hub.notify(board_id, "member", None, u.id);
+    let role = role_name(&state, r.role_id).await;
+    admin_audit(&state, &u, &access, "board_member_changed", board_id, ip.as_deref(), serde_json::json!({ "user_id": user_id, "role": role })).await;
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
 pub async fn remove_member(
     State(state): State<AppState>,
     CurrentUser(u): CurrentUser,
+    crate::audit::ClientIp(ip): crate::audit::ClientIp,
     Path((board_id, user_id)): Path<(Uuid, Uuid)>,
 ) -> AppResult<Json<serde_json::Value>> {
     let access = board_access(&state.db, &u, board_id).await?;
@@ -1131,6 +1178,9 @@ pub async fn remove_member(
         .bind(user_id)
         .execute(&state.db)
         .await?;
+    if user_id != u.id {
+        admin_audit(&state, &u, &access, "board_member_removed", board_id, ip.as_deref(), serde_json::json!({ "user_id": user_id })).await;
+    }
     // a timer left running on this board stops now
     crate::timelog::stop_running(&state.db, user_id, Some(board_id)).await?;
     sqlx::query("DELETE FROM card_watchers w USING cards c WHERE w.card_id = c.id AND c.board_id = $1 AND w.user_id = $2")

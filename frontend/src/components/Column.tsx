@@ -4,7 +4,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Archive, ArrowDownUp, LayoutTemplate, ChevronsLeftRight, ChevronsRightLeft, Gauge, GripVertical, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../lib/api'
 import type { BoardHelpers, Viewer } from '../lib/board'
@@ -35,7 +35,6 @@ export function Column({
   dragDisabled: boolean
 }) {
   const { t } = useTranslation()
-  const qc = useQueryClient()
   const canManage = b.can('lists.edit')
   const sortable = useSortable({ id: `list:${list.id}`, data: { type: 'list' }, disabled: !canManage })
   const drop = useDroppable({ id: `drop:${list.id}`, data: { type: 'drop', listId: list.id } })
@@ -45,61 +44,8 @@ export function Column({
   // some roles may only add cards to certain columns
   const canAdd = b.canCreateIn(list.id)
 
-  const update = useMutation({
-    mutationFn: (p: Partial<List>) => api.patch(`/lists/${list.id}`, p),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['board', boardId] }),
-    onError: toastError,
-  })
-  const sort = useMutation({
-    mutationFn: (p: { by: string; desc: boolean }) => api.post(`/lists/${list.id}/sort`, p),
-    onSuccess: () => (qc.invalidateQueries({ queryKey: ['board', boardId] }), toastSuccess(t('toast.sorted', { name: list.name }))),
-    onError: toastError,
-  })
-  const remove = useMutation({
-    mutationFn: () => api.del(`/lists/${list.id}`),
-    onSuccess: () => (qc.invalidateQueries({ queryKey: ['board', boardId] }), toastSuccess(t('toast.columnDeleted', { name: list.name }))),
-    onError: toastError,
-  })
-  const archive = useMutation({
-    mutationFn: () => api.post(`/lists/${list.id}/archive`),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['board', boardId] })
-      qc.invalidateQueries({ queryKey: ['archived-lists', boardId] })
-      toastSuccess(t('toast.columnArchived', { name: list.name }))
-    },
-    onError: toastError,
-  })
-  const fromTemplate = useMutation({
-    mutationFn: ({ tp, at }: { tp: CardTemplate; at: 'top' | 'bottom' }) =>
-      api.post<CardSummary>(`/lists/${list.id}/cards`, { title: '', template_id: tp.id, due_at: templateDue(tp), at }),
-    onSuccess: (c) => {
-      qc.invalidateQueries({ queryKey: ['board', boardId] })
-      toastSuccess(t('toast.cardCreated', { title: c.title }))
-      onOpen(c.id) // open it right away so it can be renamed / filled in
-    },
-    onError: toastError,
-  })
-  const confirmDelete = async () => {
-    const ok = await ask({
-      title: t('board.deleteList'),
-      message: totalCount ? t('column.deleteMsg', { name: list.name, count: totalCount }) : t('column.deleteEmptyMsg', { name: list.name }),
-      confirmLabel: t('board.deleteList'),
-      danger: true,
-      typeToConfirm: totalCount ? 'Delete' : undefined,
-    })
-    if (ok) remove.mutate()
-  }
-  const setWip = async () => {
-    const v = await askText({
-      title: t('board.wipLimit'),
-      label: t('board.wipPrompt'),
-      defaultValue: list.wip_limit?.toString() ?? '',
-      inputType: 'number',
-    })
-    if (v === null) return
-    const n = parseInt(v, 10)
-    update.mutate({ wip_limit: Number.isFinite(n) && n > 0 ? n : null })
-  }
+  const actions = useColumnActions(list, boardId, totalCount, onOpen)
+  const { update, fromTemplate } = actions
 
   const style = { transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition }
   const over = list.wip_limit != null && totalCount > list.wip_limit
@@ -135,77 +81,18 @@ export function Column({
     </Menu>
   )
 
-  // shared by the "⋯" menu and the right-click menu
-  const ColumnItems = ({ M, withNew }: { M: MenuKit; withNew?: boolean }) => (
-    <>
-      {withNew && canAdd && (
-        <>
-          <MItem M={M} onSelect={() => (list.folded ? update.mutate({ folded: false }) : undefined, setAdding('top'))}>
-            <Plus size={14} /> {t('menu.newCardTop')}
-          </MItem>
-          <MItem M={M} onSelect={() => (list.folded ? update.mutate({ folded: false }) : undefined, setAdding('bottom'))}>
-            <Plus size={14} /> {t('menu.newCardBottom')}
-          </MItem>
-          {!!b.data?.templates.length && (
-            <MSub M={M} icon={<LayoutTemplate size={14} />} label={t('templates.newFrom')}>
-              {b.data.templates.map((tp) => (
-                <MItem key={tp.id} M={M} onSelect={() => fromTemplate.mutate({ tp, at: 'bottom' })}>
-                  {tp.name}
-                </MItem>
-              ))}
-            </MSub>
-          )}
-          <MSep M={M} />
-        </>
-      )}
-      <MItem M={M} onSelect={() => update.mutate({ folded: !list.folded })}>
-        {list.folded ? <ChevronsLeftRight size={14} /> : <ChevronsRightLeft size={14} />} {list.folded ? t('board.unfold') : t('board.fold')}
-      </MItem>
-      {b.canAll('cards.move') && cards.length > 1 && (
-        <MSub M={M} icon={<ArrowDownUp size={14} />} label={t('sort.title')}>
-          {(
-            [
-              ['priority', true, 'sort.priority'],
-              ['due', false, 'sort.due'],
-              ['created', true, 'sort.created'],
-              ['created', false, 'sort.createdAsc'],
-              ['updated', true, 'sort.updated'],
-              ['title', false, 'sort.title_'],
-              ['number', false, 'sort.number'],
-            ] as const
-          ).map(([by, desc, label]) => (
-            <MItem key={label} M={M} onSelect={() => sort.mutate({ by, desc })}>
-              {t(label)}
-            </MItem>
-          ))}
-        </MSub>
-      )}
-      {canManage && (
-        <>
-          <MItem M={M} onSelect={() => (keepFocusAfterClose(), setRenaming(true))}>
-            <Pencil size={14} /> {t('common.rename')}
-          </MItem>
-          <MItem M={M} onSelect={setWip}>
-            <Gauge size={14} /> {t('board.wipLimit')}
-          </MItem>
-        </>
-      )}
-      {(b.can('lists.archive') || b.can('lists.delete')) && <MSep M={M} />}
-      {b.can('lists.archive') && (
-        <MItem M={M} onSelect={() => archive.mutate()}>
-          <Archive size={14} /> {t('column.archive')}
-        </MItem>
-      )}
-      {b.can('lists.delete') && (
-        <>
-          {(totalCount === 0 || b.canAll('cards.delete')) && (
-            <MItem M={M} danger onSelect={confirmDelete}>
-              <Trash2 size={14} /> {t('board.deleteList')}
-            </MItem>
-          )}
-        </>
-      )}
-    </>
+  // shared by the "⋯" menu and the right-click menu (a plain function, for the same reason as above)
+  const columnItems = (M: MenuKit, withNew?: boolean) => (
+    <ColumnMenuItems
+      M={M}
+      list={list}
+      b={b}
+      cardCount={cards.length}
+      totalCount={totalCount}
+      actions={actions}
+      onAdd={withNew && canAdd ? (at) => (list.folded ? update.mutate({ folded: false }) : undefined, setAdding(at)) : undefined}
+      onRename={() => (keepFocusAfterClose(), setRenaming(true))}
+    />
   )
 
   if (list.folded) {
@@ -231,7 +118,7 @@ export function Column({
         <span className="text-sm font-medium [writing-mode:vertical-rl]">{list.name}</span>
       </div>
       }>
-        <ColumnItems M={CTX} withNew />
+        {columnItems(CTX, true)}
       </ContextMenu>
     )
   }
@@ -314,7 +201,7 @@ export function Column({
               </button>
             </MenuTrigger>
             <MenuContent>
-              <ColumnItems M={DROP} />
+              {columnItems(DROP)}
             </MenuContent>
           </Menu>
         </div>
@@ -350,12 +237,190 @@ export function Column({
       )}
     </div>
     }>
-      <ColumnItems M={CTX} withNew />
+      {columnItems(CTX, true)}
     </ContextMenu>
   )
 }
 
-function QuickAdd({ listId, boardId, at, onDone }: { listId: string; boardId: string; at: 'top' | 'bottom'; onDone: () => void }) {
+type ColumnActions = ReturnType<typeof useColumnActions>
+
+/** What a column's menu does (fold, sort, rename, WIP limit, archive, delete, new card from a template). */
+export function useColumnActions(list: List, boardId: string, totalCount: number, onOpen: (id: string) => void) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const update = useMutation({
+    mutationFn: (p: Partial<List>) => api.patch(`/lists/${list.id}`, p),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['board', boardId] }),
+    onError: toastError,
+  })
+  const sort = useMutation({
+    mutationFn: (p: { by: string; desc: boolean }) => api.post(`/lists/${list.id}/sort`, p),
+    onSuccess: () => (qc.invalidateQueries({ queryKey: ['board', boardId] }), toastSuccess(t('toast.sorted', { name: list.name }))),
+    onError: toastError,
+  })
+  const remove = useMutation({
+    mutationFn: () => api.del(`/lists/${list.id}`),
+    onSuccess: () => (qc.invalidateQueries({ queryKey: ['board', boardId] }), toastSuccess(t('toast.columnDeleted', { name: list.name }))),
+    onError: toastError,
+  })
+  const archive = useMutation({
+    mutationFn: () => api.post(`/lists/${list.id}/archive`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['board', boardId] })
+      qc.invalidateQueries({ queryKey: ['archived-lists', boardId] })
+      toastSuccess(t('toast.columnArchived', { name: list.name }))
+    },
+    onError: toastError,
+  })
+  const fromTemplate = useMutation({
+    mutationFn: ({ tp, at }: { tp: CardTemplate; at: 'top' | 'bottom' }) =>
+      api.post<CardSummary>(`/lists/${list.id}/cards`, { title: '', template_id: tp.id, due_at: templateDue(tp), at }),
+    onSuccess: (c) => {
+      qc.invalidateQueries({ queryKey: ['board', boardId] })
+      toastSuccess(t('toast.cardCreated', { title: c.title }))
+      onOpen(c.id) // open it right away so it can be renamed / filled in
+    },
+    onError: toastError,
+  })
+  const confirmDelete = async () => {
+    const ok = await ask({
+      title: t('board.deleteList'),
+      message: totalCount ? t('column.deleteMsg', { name: list.name, count: totalCount }) : t('column.deleteEmptyMsg', { name: list.name }),
+      confirmLabel: t('board.deleteList'),
+      danger: true,
+      typeToConfirm: totalCount ? 'Delete' : undefined,
+    })
+    if (ok) remove.mutate()
+  }
+  const setWip = async () => {
+    const v = await askText({
+      title: t('board.wipLimit'),
+      label: t('board.wipPrompt'),
+      defaultValue: list.wip_limit?.toString() ?? '',
+      inputType: 'number',
+    })
+    if (v === null) return
+    const n = parseInt(v, 10)
+    update.mutate({ wip_limit: Number.isFinite(n) && n > 0 ? n : null })
+  }
+  return { update, sort, archive, fromTemplate, confirmDelete, setWip }
+}
+
+/**
+ * A column's menu items, for the "⋯" menu and the right-click menu of the board and of the swimlanes' column headers.
+ * `onAdd` adds the "new card at top / bottom" items; `onRename` the rename one.
+ */
+export function ColumnMenuItems({
+  M,
+  list,
+  b,
+  cardCount,
+  totalCount,
+  actions,
+  onAdd,
+  onRename,
+}: {
+  M: MenuKit
+  list: List
+  b: BoardHelpers
+  /** cards shown in the column (sorting needs two) */
+  cardCount: number
+  totalCount: number
+  actions: ColumnActions
+  onAdd?: (at: 'top' | 'bottom') => void
+  onRename: () => void
+}) {
+  const { t } = useTranslation()
+  const { update, sort, archive, fromTemplate, confirmDelete, setWip } = actions
+  const canManage = b.can('lists.edit')
+  return (
+    <>
+      {onAdd && (
+        <>
+          <MItem M={M} onSelect={() => onAdd('top')}>
+            <Plus size={14} /> {t('menu.newCardTop')}
+          </MItem>
+          <MItem M={M} onSelect={() => onAdd('bottom')}>
+            <Plus size={14} /> {t('menu.newCardBottom')}
+          </MItem>
+          {!!b.data?.templates.length && (
+            <MSub M={M} icon={<LayoutTemplate size={14} />} label={t('templates.newFrom')}>
+              {b.data.templates.map((tp) => (
+                <MItem key={tp.id} M={M} onSelect={() => fromTemplate.mutate({ tp, at: 'bottom' })}>
+                  {tp.name}
+                </MItem>
+              ))}
+            </MSub>
+          )}
+          <MSep M={M} />
+        </>
+      )}
+      <MItem M={M} onSelect={() => update.mutate({ folded: !list.folded })}>
+        {list.folded ? <ChevronsLeftRight size={14} /> : <ChevronsRightLeft size={14} />} {list.folded ? t('board.unfold') : t('board.fold')}
+      </MItem>
+      {b.canAll('cards.move') && cardCount > 1 && (
+        <MSub M={M} icon={<ArrowDownUp size={14} />} label={t('sort.title')}>
+          {(
+            [
+              ['priority', true, 'sort.priority'],
+              ['due', false, 'sort.due'],
+              ['created', true, 'sort.created'],
+              ['created', false, 'sort.createdAsc'],
+              ['updated', true, 'sort.updated'],
+              ['title', false, 'sort.title_'],
+              ['number', false, 'sort.number'],
+            ] as const
+          ).map(([by, desc, label]) => (
+            <MItem key={label} M={M} onSelect={() => sort.mutate({ by, desc })}>
+              {t(label)}
+            </MItem>
+          ))}
+        </MSub>
+      )}
+      {canManage && (
+        <>
+          <MItem M={M} onSelect={onRename}>
+            <Pencil size={14} /> {t('common.rename')}
+          </MItem>
+          <MItem M={M} onSelect={setWip}>
+            <Gauge size={14} /> {t('board.wipLimit')}
+          </MItem>
+        </>
+      )}
+      {(b.can('lists.archive') || b.can('lists.delete')) && <MSep M={M} />}
+      {b.can('lists.archive') && (
+        <MItem M={M} onSelect={() => archive.mutate()}>
+          <Archive size={14} /> {t('column.archive')}
+        </MItem>
+      )}
+      {b.can('lists.delete') && (totalCount === 0 || b.canAll('cards.delete')) && (
+        <MItem M={M} danger onSelect={confirmDelete}>
+          <Trash2 size={14} /> {t('board.deleteList')}
+        </MItem>
+      )}
+    </>
+  )
+}
+
+/**
+ * The box for typing a new card's title. `onCreated` runs before the board reloads (the swimlanes use it to give the
+ * card its lane's assignee, label, …, so it shows up in that lane straight away); `children` sit under the box.
+ */
+export function QuickAdd({
+  listId,
+  boardId,
+  at,
+  onDone,
+  onCreated,
+  children,
+}: {
+  listId: string
+  boardId: string
+  at: 'top' | 'bottom'
+  onDone: () => void
+  onCreated?: (card: CardSummary) => Promise<unknown>
+  children?: ReactNode
+}) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const [title, setTitle] = useState('')
@@ -366,10 +431,14 @@ function QuickAdd({ listId, boardId, at, onDone }: { listId: string; boardId: st
     return () => cancelAnimationFrame(id)
   }, [])
   const m = useMutation({
-    mutationFn: (title: string) => api.post(`/lists/${listId}/cards`, { title, at }),
-    onSuccess: () => {
+    mutationFn: async (title: string) => {
+      const card = await api.post<CardSummary>(`/lists/${listId}/cards`, { title, at })
       setTitle('')
-      qc.invalidateQueries({ queryKey: ['board', boardId] })
+      try {
+        await onCreated?.(card)
+      } finally {
+        qc.invalidateQueries({ queryKey: ['board', boardId] })
+      }
     },
     onError: toastError,
   })
@@ -397,6 +466,7 @@ function QuickAdd({ listId, boardId, at, onDone }: { listId: string; boardId: st
         }}
         className="w-full resize-none rounded-lg border border-line bg-surface px-3 py-2 text-sm shadow-sm outline-none focus:ring-2 focus:ring-accent/60"
       />
+      {children}
       <div className="flex gap-2">
         <Button variant="primary" size="sm" disabled={m.isPending}>
           {t('common.add')}

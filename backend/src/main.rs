@@ -4,6 +4,7 @@ macro_rules! sqlf {
 }
 
 mod admin;
+mod agenda;
 mod admin_tools;
 mod analytics;
 mod audit;
@@ -444,6 +445,7 @@ async fn serve(db: PgPool, config: Config) -> anyhow::Result<()> {
         .route("/cards/{id}/time/start", post(timelog::start))
         .route("/time/{id}", patch(timelog::edit).delete(timelog::delete))
         .route("/me/timer", get(timelog::mine))
+        .route("/me/agenda", get(agenda::mine))
         .route("/me/tokens", get(tokens::list).post(tokens::create))
         .route("/me/tokens/{id}", axum::routing::delete(tokens::revoke))
         .route("/me/timer/stop", post(timelog::stop))

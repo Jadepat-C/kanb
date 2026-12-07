@@ -1,11 +1,12 @@
 import clsx from 'clsx'
-import { ChevronLeft, ChevronRight, Crosshair } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Crosshair, Plus } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CardSummary, Label, List, Member, Status } from '../lib/types'
 import { avatarUrl, label as userLabel } from '../lib/user'
 import { CardGlimpse, LabelChip, glimpseOf } from './CardTile'
 import { DateInput } from './DateInput'
+import { ContextMenu, CTX, MItem, MSep } from './menu'
 import { Avatar } from './ui'
 
 type Zoom = 'day' | 'week' | 'month'
@@ -58,6 +59,8 @@ export function Gantt({
   onLink,
   canEdit,
   itemMenu,
+  onNewIn,
+  canNewIn,
   toolbar,
 }: {
   cards: CardSummary[]
@@ -74,6 +77,9 @@ export function Gantt({
   /** may change this card's dates (default: yes whenever onDates is given) */
   canEdit?: (card: CardSummary) => boolean
   itemMenu?: (card: CardSummary, trigger: ReactElement) => ReactNode
+  /** "New card in this column" in a column row's right-click menu; omitted where that column takes no new cards */
+  onNewIn?: (listId: string) => void
+  canNewIn?: (listId: string) => boolean
   toolbar?: ReactNode
 }) {
   const { t, i18n } = useTranslation()
@@ -429,8 +435,12 @@ export function Gantt({
           {rows.map((r, i) => {
             if (r.type === 'list') {
               const open = !collapsed.includes(r.list.id)
+              const lid = r.list.id
               return (
-                <div key={`l-${r.list.id}`} className="absolute flex w-full border-b border-line bg-black/[0.03] dark:bg-white/[0.04]" style={{ top: HEAD + i * ROW, height: ROW }}>
+                <ContextMenu
+                  key={`l-${lid}`}
+                  trigger={
+                <div className="absolute flex w-full border-b border-line bg-black/[0.03] dark:bg-white/[0.04]" style={{ top: HEAD + i * ROW, height: ROW }}>
                   <button
                     onClick={() => setCollapsed(open ? [...collapsed, r.list.id] : collapsed.filter((x) => x !== r.list.id))}
                     className="sticky left-0 z-20 flex items-center gap-1.5 border-r border-line bg-[color-mix(in_srgb,var(--surface)_94%,var(--text))] px-2 text-left text-xs font-semibold cursor-pointer"
@@ -442,6 +452,26 @@ export function Gantt({
                     <span className="font-normal text-muted">({r.count})</span>
                   </button>
                 </div>
+                  }
+                >
+                  {onNewIn && (canNewIn?.(lid) ?? true) && (
+                    <>
+                      <MItem M={CTX} onSelect={() => onNewIn(lid)}>
+                        <Plus size={14} /> {t('gantt.newInColumn')}
+                      </MItem>
+                      <MSep M={CTX} />
+                    </>
+                  )}
+                  <MItem M={CTX} onSelect={() => setCollapsed(open ? [...collapsed, lid] : collapsed.filter((x) => x !== lid))}>
+                    {open ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />} {open ? t('gantt.collapse') : t('gantt.expand')}
+                  </MItem>
+                  <MItem M={CTX} onSelect={() => setCollapsed(lists.map((l) => l.id))}>
+                    <ChevronsDownUp size={14} /> {t('gantt.collapseAll')}
+                  </MItem>
+                  <MItem M={CTX} onSelect={() => setCollapsed([])}>
+                    <ChevronsUpDown size={14} /> {t('gantt.expandAll')}
+                  </MItem>
+                </ContextMenu>
               )
             }
             const c = r.card
@@ -467,6 +497,8 @@ export function Gantt({
                 <CardGlimpse info={glimpseOf(c, gd)} wrap={itemMenu ? (tr) => itemMenu(c, tr) : undefined} suppress={!!drag}>
                   {label}
                 </CardGlimpse>
+                {(() => {
+                  const area = (
                 <div
                   className={clsx('group/row relative', !g && ed && 'cursor-crosshair')}
                   style={{ width: W }}
@@ -548,6 +580,9 @@ export function Gantt({
                     </CardGlimpse>
                   ) : null}
                 </div>
+                  )
+                  return itemMenu ? itemMenu(c, area) : area
+                })()}
               </div>
             )
           })}

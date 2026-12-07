@@ -28,6 +28,7 @@ import { useNavigate } from 'react-router'
 import { RenameDialog } from '../components/CardMenu'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ContextMenu, CTX, MItem, MLabel, MSep, MSub } from '../components/menu'
+import { MyDay } from '../components/MyDay'
 import { toast, toastError, toastSuccess } from '../components/toast'
 import { Avatar, Button, ColorPicker, Dialog, Field, Input, PALETTE, Spinner } from '../components/ui'
 import { api } from '../lib/api'
@@ -242,6 +243,7 @@ export function Boards() {
           )}
           <ImportBoard open={importing} onOpenChange={setImporting} />
         </div>
+        {tab === 'active' && <MyDay />}
         {tab === 'archived' && <p className="mb-3 text-sm text-muted">{t('archive.boardsHint')}</p>}
         {tab === 'active' && boards.length > 1 && (
           <p className="mb-3 text-xs text-muted">{canArrange ? t('boards.dragHint') : t('boards.dragDisabled')}</p>

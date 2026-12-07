@@ -218,6 +218,7 @@ is `{done, failed: [{id, error}]}`.
 |---|---|---|---|
 | GET | `/search` | signed in | `?q=…&board_id=…`: boards and cards you can see |
 | GET | `/calendar` | signed in | cards due between `?from=` and `&to=` (RFC 3339), optionally `&board_id=` |
+| GET | `/me/agenda` | signed in | "My day": your open cards that are overdue, due soon (your `my_day.days`, plus a day for time zones) or already started, on boards you're a member of: assigned to you, and the ones you watch or created if `my_day` says so. Each has `reason`, plus `done_status_id` and `can_status` for ticking it off |
 | GET | `/notifications` | signed in | your notifications (`?unread_only=true` for unread ones) |
 | POST | `/notifications/read` | signed in | mark read: `{ids}`, `{card_id}` or `{all: true}` |
 | POST | `/notifications/clear` | signed in | clear: `{ids}` or `{all: true}` |
@@ -230,7 +231,7 @@ is `{done, failed: [{id, error}]}`.
 
 | Method | Path | Needs | What it does |
 |---|---|---|---|
-| GET, PATCH | `/me` | signed in | you; change `{display_name?, email?, locale?, theme?, avatar_color?, notify_email?, notify_events?}` |
+| GET, PATCH | `/me` | signed in | you; change `{display_name?, email?, locale?, theme?, avatar_color?, notify_email?, notify_events?, my_day?}`. `my_day` (the whole object): `{show, days, watching, created, overdue, started, per_group}`; `days` is 0, 1, 3, 7, 14 or 30 (days after today), `per_group` 0 (all), 3, 5 or 10 |
 | POST, DELETE | `/me/avatar` | signed in | upload (multipart `file`) or remove your picture |
 | GET | `/avatars/{id}` | signed in | a profile picture |
 | GET | `/users` | signed in | everyone active (for adding members): id, names, picture, department |
@@ -302,7 +303,7 @@ is `{done, failed: [{id, error}]}`.
 | GET, PUT | `/admin/security` | `{require_2fa, public_links}` |
 | GET | `/admin/audit` | the activity log: `?topic=&user=&before=` |
 | GET | `/admin/storage` | storage use |
-| GET | `/admin/boards` | every board |
+| GET | `/admin/boards` | every board. To change one, a super admin uses the board endpoints below, member or not; changes to a board they aren't a member of (settings, archive, restore, members) are written to the audit log |
 | POST | `/admin/boards/{id}/owners` | make someone an owner: `{user_id}` |
 | GET | `/admin/system` | version, sizes, email status |
 | GET, PUT | `/admin/announcement` | the site-wide banner |

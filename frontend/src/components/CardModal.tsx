@@ -11,6 +11,7 @@ import {
   FileText,
   History,
   Image as ImageIcon,
+  Minus,
   MoreHorizontal,
   Paperclip,
   Pencil,
@@ -255,7 +256,7 @@ export function CardModal({
                   <Activity cardId={cardId} b={b} uploader={uploader} />
                 </div>
 
-                <Sidebar cardId={cardId} detail={q.data!} b={b} patch={(p) => patch.mutate(p)} onArchived={onClose} />
+                <Sidebar key={cardId} cardId={cardId} detail={q.data!} b={b} patch={(p) => patch.mutate(p)} onArchived={onClose} />
               </div>
             </>
           )}
@@ -635,11 +636,25 @@ function Sidebar({
     onSuccess: refresh,
     onError: toastError,
   })
-  const setIds = useMutation({
-    mutationFn: (p: { kind: 'labels' | 'assignees'; ids: string[] }) => api.put(`/cards/${cardId}/${p.kind}`, { ids: p.ids }),
-    onSuccess: refresh,
-    onError: toastError,
-  })
+  // labels / assignees: each change replaces the whole set, so quick clicks (remove one, then another) build on the
+  // previous click rather than on the card as last loaded, and are sent one after the other
+  const [pendingIds, setPendingIds] = useState<{ labels?: string[]; assignees?: string[] }>({})
+  const pendingRef = useRef(pendingIds)
+  const chain = useRef<Promise<unknown>>(Promise.resolve())
+  const labelIds = pendingIds.labels ?? card.label_ids
+  const assigneeIds = pendingIds.assignees ?? card.assignee_ids
+  const setIds = (kind: 'labels' | 'assignees', ids: string[]) => {
+    const put = (v: typeof pendingIds) => ((pendingRef.current = v), setPendingIds(v))
+    put({ ...pendingRef.current, [kind]: ids })
+    const settle = () => pendingRef.current[kind] === ids && put({ ...pendingRef.current, [kind]: undefined })
+    chain.current = chain.current
+      .then(() => api.put(`/cards/${cardId}/${kind}`, { ids }))
+      .then(
+        () => qc.invalidateQueries({ queryKey: ['card', cardId] }),
+        (err) => toastError(err),
+      )
+      .then(() => (settle(), refresh()))
+  }
   const archive = useMutation({
     mutationFn: () => api.del(`/cards/${cardId}`),
     onSuccess: () => {
@@ -699,12 +714,22 @@ function Sidebar({
 
       <Prop label={t('card.assignees')}>
         <div className="flex flex-wrap items-center gap-1">
-          {card.assignee_ids.map((id) => {
+          {assigneeIds.map((id) => {
             const m = b.members.get(id)
             return m ? (
-              <span key={id} className="flex items-center gap-1 rounded-full bg-black/5 py-0.5 pl-0.5 pr-2 text-xs dark:bg-white/10">
+              <span key={id} className={clsx('flex items-center gap-1 rounded-full bg-black/5 py-0.5 pl-0.5 text-xs dark:bg-white/10', canAssign ? 'pr-0.5' : 'pr-2')}>
                 <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={20} />
                 {label(m)}
+                {canAssign && (
+                  <button
+                    onClick={() => setIds('assignees', assigneeIds.filter((x) => x !== id))}
+                    title={t('common.remove')}
+                    aria-label={`${t('common.remove')}: ${label(m)}`}
+                    className="rounded-full p-0.5 touch:p-1 text-muted hover:bg-black/10 hover:text-red-600 dark:hover:bg-white/15 cursor-pointer"
+                  >
+                    <Minus size={12} />
+                  </button>
+                )}
               </span>
             ) : null
           })}
@@ -720,12 +745,12 @@ function Sidebar({
                 {data.members.map((m) => (
                   <button
                     key={m.user_id}
-                    onClick={() => setIds.mutate({ kind: 'assignees', ids: toggle(card.assignee_ids, m.user_id) })}
+                    onClick={() => setIds('assignees', toggle(assigneeIds, m.user_id))}
                     className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                   >
                     <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={22} />
                     <span className="flex-1 truncate">{label(m)}</span>
-                    {card.assignee_ids.includes(m.user_id) && <Check size={14} />}
+                    {assigneeIds.includes(m.user_id) && <Check size={14} />}
                   </button>
                 ))}
               </div>
@@ -736,11 +761,21 @@ function Sidebar({
 
       <Prop label={t('card.labels')}>
         <div className="flex flex-wrap items-center gap-1">
-          {card.label_ids.map((id) => {
+          {labelIds.map((id) => {
             const l = b.labels.get(id)
             return l ? (
-              <span key={id} className="rounded px-2 py-0.5 text-xs font-medium text-white" style={{ background: l.color }}>
+              <span key={id} className={clsx('flex items-center gap-0.5 rounded py-0.5 pl-2 text-xs font-medium text-white', canLabels ? 'pr-0.5' : 'pr-2')} style={{ background: l.color }}>
                 {l.name}
+                {canLabels && (
+                  <button
+                    onClick={() => setIds('labels', labelIds.filter((x) => x !== id))}
+                    title={t('common.remove')}
+                    aria-label={`${t('common.remove')}: ${l.name}`}
+                    className="rounded p-0.5 touch:p-1 text-white/70 hover:bg-black/20 hover:text-white cursor-pointer"
+                  >
+                    <Minus size={12} />
+                  </button>
+                )}
               </span>
             ) : null
           })}
@@ -754,10 +789,10 @@ function Sidebar({
             >
               <LabelPicker
                 labels={data.labels}
-                selected={card.label_ids}
+                selected={labelIds}
                 canCreate={b.can('labels.manage')}
                 boardId={data.board.id}
-                onToggle={(id) => setIds.mutate({ kind: 'labels', ids: toggle(card.label_ids, id) })}
+                onToggle={(id) => setIds('labels', toggle(labelIds, id))}
               />
             </Popover>
           )}
@@ -1095,10 +1130,17 @@ function Dependencies({ cardId, b }: { cardId: string; b: BoardHelpers }) {
   const qc = useQueryClient()
   const [, setSp] = useSearchParams()
   const [q, setQ] = useState('')
+  const search = useRef<HTMLInputElement>(null)
+  // what this card waits for, as last chosen here: several quick picks each build on the one before (every save
+  // replaces the whole set) and are sent one after the other, so none is lost while the board reloads
+  const [pending, setPending] = useState<string[] | null>(null)
+  const pendingRef = useRef<string[] | null>(null)
+  const chain = useRef<Promise<unknown>>(Promise.resolve())
   const data = b.data!
   const byId = new Map(data.cards.map((c) => [c.id, c]))
   const me = byId.get(cardId)
-  const waits = (me?.depends_on ?? []).map((id) => byId.get(id)).filter((c): c is CardSummary => !!c)
+  const myDeps = pending ?? me?.depends_on ?? []
+  const waits = myDeps.map((id) => byId.get(id)).filter((c): c is CardSummary => !!c)
   const blocking = data.cards.filter((c) => c.depends_on.includes(cardId))
   const can = b.canCard('cards.dependencies', me)
   if (!me || (!can && waits.length === 0 && blocking.length === 0)) return null
@@ -1109,15 +1151,35 @@ function Dependencies({ cardId, b }: { cardId: string; b: BoardHelpers }) {
     for (const c of data.cards) if (!downstream.has(c.id) && c.depends_on.some((d) => downstream.has(d))) (downstream.add(c.id), (grew = true))
   }
   const candidates = data.cards
-    .filter((c) => !downstream.has(c.id) && !me.depends_on.includes(c.id))
+    .filter((c) => !downstream.has(c.id) && !myDeps.includes(c.id))
     .filter((c) => !q.trim() || `#${c.number} ${c.title}`.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((x, y) => x.number - y.number)
     .slice(0, 50)
-  const put = (target: string, ids: string[]) =>
-    api.put(`/cards/${target}/dependencies`, { ids }).then(() => {
-      qc.invalidateQueries({ queryKey: ['board', data.board.id] })
-      qc.invalidateQueries({ queryKey: ['timeline', target] })
-    }, toastError)
+  const send = (target: string, ids: string[]) =>
+    (chain.current = chain.current
+      .then(() => api.put(`/cards/${target}/dependencies`, { ids }))
+      .then(
+        () => qc.invalidateQueries({ queryKey: ['board', data.board.id] }),
+        (err) => toastError(err),
+      )
+      .then(() => qc.invalidateQueries({ queryKey: ['timeline', target] })))
+  const setMine = (ids: string[]) => {
+    pendingRef.current = ids
+    setPending(ids)
+    send(cardId, ids).then(() => {
+      // the board has the last pick by now: show it from there again
+      if (pendingRef.current === ids) {
+        pendingRef.current = null
+        setPending(null)
+      }
+    })
+  }
+  const pick = (id: string) => {
+    // focus stays in the search box, so the list stays open for the next card
+    search.current?.focus()
+    setMine([...(pendingRef.current ?? me.depends_on), id])
+    setQ('')
+  }
   const open = (id: string) => setSp((sp) => (sp.set('card', id), sp))
   const chip = (c: CardSummary, onRemove?: () => void) => (
     <span key={c.id} className="flex max-w-full items-center gap-1 rounded-md border border-line py-0.5 pl-1.5 pr-0.5 text-xs">
@@ -1136,18 +1198,7 @@ function Dependencies({ cardId, b }: { cardId: string; b: BoardHelpers }) {
     <>
       <Prop label={t('deps.waitsFor')}>
         <div className="flex flex-wrap items-center gap-1">
-          {waits.map((c) =>
-            chip(
-              c,
-              can
-                ? () =>
-                    put(
-                      cardId,
-                      me.depends_on.filter((x) => x !== c.id),
-                    )
-                : undefined,
-            ),
-          )}
+          {waits.map((c) => chip(c, can ? () => setMine((pendingRef.current ?? me.depends_on).filter((x) => x !== c.id)) : undefined))}
           {waits.length === 0 && <span className="text-xs text-muted">{t('deps.none')}</span>}
           {can && (
             <Popover
@@ -1157,12 +1208,28 @@ function Dependencies({ cardId, b }: { cardId: string; b: BoardHelpers }) {
                 </button>
               }
             >
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('deps.search')} className="mb-1 h-8 text-xs" autoFocus />
+              <Input
+                ref={search}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => {
+                  // Enter takes the first match
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && q.trim() && candidates[0]) {
+                    e.preventDefault()
+                    pick(candidates[0].id)
+                  }
+                }}
+                placeholder={t('deps.search')}
+                className="mb-1 h-8 text-xs"
+                autoFocus
+              />
               <div className="max-h-60 overflow-y-auto">
                 {candidates.map((c) => (
                   <button
                     key={c.id}
-                    onClick={() => (put(cardId, [...me.depends_on, c.id]), setQ(''))}
+                    // keep the focus in the search box (a focused row that vanishes would close the list)
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => pick(c.id)}
                     className="block w-full truncate rounded px-2 py-1 text-left text-xs hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                   >
                     <span className="text-muted">#{c.number}</span> {c.title}
@@ -1170,7 +1237,7 @@ function Dependencies({ cardId, b }: { cardId: string; b: BoardHelpers }) {
                 ))}
                 {candidates.length === 0 && <p className="p-2 text-xs text-muted">{t('search.noResults')}</p>}
               </div>
-              <p className="mt-1 border-t border-line pt-1 text-[10px] text-muted">{t('deps.loopHint')}</p>
+              <p className="mt-1 border-t border-line pt-1 text-[10px] text-muted">{t('deps.pickHint')} {t('deps.loopHint')}</p>
             </Popover>
           )}
         </div>
@@ -1183,7 +1250,7 @@ function Dependencies({ cardId, b }: { cardId: string; b: BoardHelpers }) {
                 c,
                 can
                   ? () =>
-                      put(
+                      send(
                         c.id,
                         c.depends_on.filter((x) => x !== cardId),
                       )

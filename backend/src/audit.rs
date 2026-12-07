@@ -79,7 +79,7 @@ const TOPICS: &[(&str, &[&str])] = &[
     ("signups", &["signed_up", "email_confirmed", "signup_approved", "signup_rejected"]),
     ("users", &["user_created", "user_updated", "user_deleted", "user_password_reset", "user_reset_link_sent", "user_twofa_reset", "sessions_revoked", "department_created", "department_renamed", "department_deleted", "department_members"]),
     ("settings", &["settings_changed"]),
-    ("boards", &["board_owner_added", "board_deleted", "board_imported", "board_shared", "board_unshared", "board_share_reset", "board_share_changed"]),
+    ("boards", &["board_owner_added", "board_updated", "board_archived", "board_restored", "board_member_added", "board_member_changed", "board_member_removed", "board_deleted", "board_imported", "board_shared", "board_unshared", "board_share_reset", "board_share_changed"]),
 ];
 
 #[derive(Deserialize)]

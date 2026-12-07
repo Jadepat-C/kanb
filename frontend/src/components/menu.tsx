@@ -27,7 +27,7 @@ export const closeAutoFocus = (e: Event) => {
   keepFocus = false
 }
 
-export const contentCls = 'z-50 min-w-48 rounded-lg border border-line bg-surface p-1 text-sm shadow-lg'
+export const contentCls = 'z-50 min-w-48 max-w-[calc(100vw-16px)] rounded-lg border border-line bg-surface p-1 text-sm shadow-lg'
 const itemCls =
   'flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-black/5 dark:data-[highlighted]:bg-white/10'
 
@@ -139,7 +139,11 @@ export function ContextMenu({ trigger, children, onOpenChange }: { trigger: Reac
           e.preventDefault()
           const el = e.currentTarget
           flushSync(() => setArmed(true))
-          el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y }))
+          // a menu opens to the right of where it's asked for, and only flips to the left when it fits there: on a
+          // phone a finger in the middle of the screen leaves room on neither side, so there it opens from the left
+          // edge, level with the finger
+          const x = innerWidth < 640 ? 8 : p.x
+          el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: p.y }))
           setArmed(false)
           navigator.vibrate?.(10)
         },

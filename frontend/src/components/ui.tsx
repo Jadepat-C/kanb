@@ -174,9 +174,22 @@ export const MenuLabel = ({ children }: { children: ReactNode }) => (
   <RMenu.Label className="px-2 py-1 text-xs text-muted">{children}</RMenu.Label>
 )
 
-export function Popover({ trigger, children, align = 'start' }: { trigger: ReactNode; children: ReactNode; align?: 'start' | 'end' }) {
+export function Popover({
+  trigger,
+  children,
+  align = 'start',
+  open,
+  onOpenChange,
+}: {
+  trigger: ReactNode
+  children: ReactNode
+  align?: 'start' | 'end'
+  /** optional: to close it from inside (e.g. once a colour is picked) */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+}) {
   return (
-    <RPopover.Root>
+    <RPopover.Root open={open} onOpenChange={onOpenChange}>
       <RPopover.Trigger asChild>{trigger}</RPopover.Trigger>
       <RPopover.Portal>
         <RPopover.Content
@@ -197,7 +210,17 @@ export function Spinner() {
 
 export const PALETTE = ['#64748b', '#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#0ea5e9', '#2f5bd3', '#a855f7', '#ec4899']
 
-export function ColorPicker({ value, onChange, allowNone }: { value: string | null; onChange: (c: string | null) => void; allowNone?: boolean }) {
+export function ColorPicker({
+  value,
+  onChange,
+  allowNone,
+  colors = PALETTE,
+}: {
+  value: string | null
+  onChange: (c: string | null) => void
+  allowNone?: boolean
+  colors?: string[]
+}) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {allowNone && (
@@ -210,7 +233,7 @@ export function ColorPicker({ value, onChange, allowNone }: { value: string | nu
           <X size={12} className="mx-auto text-muted" />
         </button>
       )}
-      {PALETTE.map((c) => (
+      {colors.map((c) => (
         <button
           type="button"
           key={c}
@@ -237,5 +260,40 @@ export function Toggle({ checked, onChange, disabled }: { checked: boolean; onCh
     >
       <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${checked ? 'left-4.5' : 'left-0.5'}`} />
     </button>
+  )
+}
+
+/**
+ * A colour as a square; clicking it opens the palette. (Not a native <select> of coloured dots: Safari on macOS and
+ * iOS draws its options without their colours.) A colour from outside the palette stays offered as the first choice.
+ */
+export function ColorSwatch({ value, onChange, disabled, colors = PALETTE }: { value: string; onChange: (c: string) => void; disabled?: boolean; colors?: string[] }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const cls = 'h-8 w-8 shrink-0 rounded-md border border-black/10 dark:border-white/15'
+  if (disabled) return <span className={cls} style={{ background: value }} />
+  return (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <button
+          type="button"
+          title={t('common.color')}
+          aria-label={t('common.color')}
+          className={clsx(cls, 'cursor-pointer hover:ring-2 hover:ring-accent/40 focus-visible:ring-2 focus-visible:ring-accent')}
+          style={{ background: value }}
+        />
+      }
+    >
+      <ColorPicker
+        value={value}
+        colors={colors.includes(value) ? colors : [value, ...colors]}
+        onChange={(c) => {
+          if (c && c !== value) onChange(c)
+          setOpen(false)
+        }}
+      />
+    </Popover>
   )
 }

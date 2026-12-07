@@ -4,15 +4,18 @@
  */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { AlertTriangle, CheckCircle2, ExternalLink, Info, Megaphone, UserPlus, XCircle } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { AlertTriangle, Archive, ArchiveRestore, CheckCircle2, Download, ExternalLink, Info, Megaphone, MoreHorizontal, Settings, Trash2, UserPlus, XCircle } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { BoardSettings } from '../components/BoardSettings'
+import { ContextMenu, CTX, DROP, MItem, MLabel, MSep, type MenuKit } from '../components/menu'
+import { useBoard } from '../lib/board'
 import { ask } from '../components/dialogs'
 import { SessionList } from '../components/Sessions'
 import { toastError, toastSuccess } from '../components/toast'
-import { Button, Dialog, Field, Input, Spinner } from '../components/ui'
+import { Button, Dialog, Field, Input, Menu, MenuContent, MenuTrigger, Spinner } from '../components/ui'
 import { DateInput, TimeInput } from '../components/DateInput'
 import { api } from '../lib/api'
 import { generatePassword } from '../lib/password'
@@ -144,6 +147,11 @@ function describe(t: TFunction, e: AuditEntry, names: Map<string, string>) {
   }
   if ((e.kind === 'signup_rejected' || e.kind === 'signed_up') && d.username) extra.push(`@${d.username}`)
   if (e.kind === 'board_owner_added' && typeof d.user_id === 'string') extra.push(t('audit.newOwner', { name: names.get(d.user_id) ?? '?' }))
+  if (e.kind.startsWith('board_member_') && typeof d.user_id === 'string') {
+    const name = names.get(d.user_id) ?? '?'
+    extra.push(typeof d.role === 'string' ? t('audit.memberAs', { name, role: d.role }) : name)
+  }
+  if (e.kind === 'board_updated' && typeof d.from === 'string') extra.push(t('audit.renamedFrom', { from: d.from }))
   if (e.kind === 'user_deleted' && d.username) extra.push(`@${d.username}`)
   if (e.kind === 'sessions_revoked' && typeof d.count === 'number') extra.push(t('audit.devices', { count: d.count }))
   if (e.kind.startsWith('department_') && d.name) extra.push(`“${String(d.name)}”`)
@@ -419,6 +427,67 @@ export function BoardsTab({ users }: { users: User[] }) {
   // everyone's own "Getting started" board: hidden unless asked for
   const [tutorials, setTutorials] = useState(false)
   const [adding, setAdding] = useState<AdminBoard | null>(null)
+  const [managing, setManaging] = useState<string | null>(null)
+  const nav = useNavigate()
+  const refresh = (id?: string) => {
+    qc.invalidateQueries({ queryKey: ['admin-boards'] })
+    qc.invalidateQueries({ queryKey: ['admin-audit'] })
+    qc.invalidateQueries({ queryKey: ['boards'] })
+    if (id) qc.invalidateQueries({ queryKey: ['board', id] })
+  }
+  const run = (f: () => Promise<unknown>, msg: string, id: string) =>
+    f().then(() => {
+      refresh(id)
+      toastSuccess(msg)
+    }, toastError)
+  const archive = async (b: AdminBoard) =>
+    (await ask({ title: t('archive.archiveBoard'), message: t('archive.archiveBoardMsg', { name: b.name }), confirmLabel: t('archive.archiveBoard') })) &&
+    run(() => api.del(`/boards/${b.id}`), t('toast.boardArchived', { name: b.name }), b.id)
+  const restore = (b: AdminBoard) => run(() => api.post(`/boards/${b.id}/restore`), t('toast.boardRestored', { name: b.name }), b.id)
+  const purge = async (b: AdminBoard) =>
+    (await ask({
+      title: t('archive.deleteForever'),
+      message: t('archive.purgeBoardMsg', { name: b.name, cards: b.cards }),
+      confirmLabel: t('archive.deleteForever'),
+      danger: true,
+      typeToConfirm: 'Delete',
+    })) && run(() => api.del(`/boards/${b.id}/permanent`), t('toast.boardDeleted', { name: b.name }), b.id)
+  /** the same choices in the "⋯" menu and on right-click / long-press */
+  const items = (M: MenuKit, b: AdminBoard) => (
+    <>
+      <MLabel M={M}>{b.name}</MLabel>
+      {!b.archived_at && (
+        <>
+          <MItem M={M} onSelect={() => setManaging(b.id)}>
+            <Settings size={14} /> {t('adminBoards.manage')}
+          </MItem>
+          <MItem M={M} onSelect={() => nav(`/b/${b.id}`)}>
+            <ExternalLink size={14} /> {t('menu.open')}
+          </MItem>
+          <MItem M={M} onSelect={() => setAdding(b)}>
+            <UserPlus size={14} /> {t('adminBoards.addOwner')}
+          </MItem>
+        </>
+      )}
+      <MItem M={M} onSelect={() => window.open(`/api/boards/${b.id}/export?format=zip`, '_blank', 'noopener')}>
+        <Download size={14} /> {t('adminBoards.export')}
+      </MItem>
+      <MSep M={M} />
+      {b.archived_at ? (
+        <MItem M={M} onSelect={() => restore(b)}>
+          <ArchiveRestore size={14} /> {t('archive.restore')}
+        </MItem>
+      ) : (
+        <MItem M={M} onSelect={() => archive(b)}>
+          <Archive size={14} /> {t('archive.archiveBoard')}
+        </MItem>
+      )}
+      <MItem M={M} danger onSelect={() => purge(b)}>
+        <Trash2 size={14} /> {t('archive.deleteForever')}
+      </MItem>
+    </>
+  )
+  const rowMenu = (b: AdminBoard, row: ReactElement) => <ContextMenu trigger={row}>{items(CTX, b)}</ContextMenu>
   const orphan = (b: AdminBoard) => !b.owners.some((o) => o.active)
   const f = filter.trim().toLowerCase()
   const boards = (q.data ?? []).filter(
@@ -443,6 +512,7 @@ export function BoardsTab({ users }: { users: User[] }) {
           </span>
         )}
       </div>
+      <p className="text-xs text-muted">{t('adminBoards.hint')}</p>
       {q.isLoading ? (
         <Spinner />
       ) : (
@@ -460,7 +530,7 @@ export function BoardsTab({ users }: { users: User[] }) {
               </tr>
             </thead>
             <tbody>
-              {boards.map((b) => (
+              {boards.map((b) => rowMenu(b,
                 <tr key={b.id} className="border-b border-line last:border-0">
                   <td className="p-3">
                     <div className="flex items-center gap-2">
@@ -491,12 +561,28 @@ export function BoardsTab({ users }: { users: User[] }) {
                   <td className="p-3 text-xs text-muted" title={b.last_activity}>
                     {fmtRelative(b.last_activity)}
                   </td>
-                  <td className="p-3 text-right">
-                    <Button size="sm" onClick={() => setAdding(b)}>
-                      <UserPlus size={13} /> {t('adminBoards.addOwner')}
-                    </Button>
+                  <td className="p-3">
+                    <div className="flex items-center justify-end gap-1">
+                      {b.archived_at ? (
+                        <Button size="sm" onClick={() => restore(b)}>
+                          <ArchiveRestore size={13} /> {t('archive.restore')}
+                        </Button>
+                      ) : (
+                        <Button size="sm" onClick={() => setManaging(b.id)}>
+                          <Settings size={13} /> {t('adminBoards.manage')}
+                        </Button>
+                      )}
+                      <Menu>
+                        <MenuTrigger asChild>
+                          <button aria-label={t('adminBoards.more', { board: b.name })} className="rounded-md p-1.5 text-muted hover:bg-black/5 cursor-pointer dark:hover:bg-white/10">
+                            <MoreHorizontal size={16} />
+                          </button>
+                        </MenuTrigger>
+                        <MenuContent align="end">{items(DROP, b)}</MenuContent>
+                      </Menu>
+                    </div>
                   </td>
-                </tr>
+                </tr>,
               ))}
               {boards.length === 0 && (
                 <tr>
@@ -514,11 +600,26 @@ export function BoardsTab({ users }: { users: User[] }) {
           board={adding}
           users={users.filter((u) => u.is_active && !adding.owners.some((o) => o.id === u.id && o.active))}
           onClose={() => setAdding(null)}
-          onDone={() => (qc.invalidateQueries({ queryKey: ['admin-boards'] }), qc.invalidateQueries({ queryKey: ['admin-audit'] }))}
+          onDone={() => refresh(adding.id)}
         />
       )}
+      {managing && <ManageBoard boardId={managing} onClose={() => (refresh(managing), setManaging(null))} />}
     </div>
   )
+}
+
+/** A board's own settings dialog (name, members and roles, labels, statuses, archive, …), opened from Admin → Boards.
+ *  Super admins may change any board, member or not; doing so as a non-member is written to the audit log. */
+function ManageBoard({ boardId, onClose }: { boardId: string; onClose: () => void }) {
+  const b = useBoard(boardId)
+  useEffect(() => {
+    if (b.isError) {
+      toastError(b.error)
+      onClose()
+    }
+  }, [b.isError]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!b.data) return null
+  return <BoardSettings open onOpenChange={(o) => !o && onClose()} b={b} boardId={boardId} onGone={onClose} />
 }
 
 const Badge = ({ children }: { children: ReactNode }) => (

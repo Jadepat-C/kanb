@@ -53,6 +53,8 @@ pub struct User {
     pub has_password: bool,
     /// Admin → Departments
     pub department_id: Option<Uuid>,
+    /// "My day" choices (agenda::Prefs; {} = the defaults)
+    pub my_day: serde_json::Value,
     pub created_at: DateTime<Utc>,
 }
 
@@ -60,7 +62,7 @@ pub const USER_COLUMNS: &str = "id, username, display_name, email, is_super_admi
      is_active, locale, theme, avatar_color, must_change_password, avatar_id, notify_email, notify_events, \
      (totp_enabled_at IS NOT NULL) AS totp_enabled, last_seen_at, \
      COALESCE((SELECT (value->>'require_2fa')::boolean FROM app_settings WHERE key = 'security'), false) AS require_2fa, \
-     (password_hash IS NOT NULL) AS has_password, department_id, created_at";
+     (password_hash IS NOT NULL) AS has_password, department_id, my_day, created_at";
 
 /// How a user's name is shown in history: "Name · @username"; deleted accounts read "[Deleted User] Name (username)".
 /// Use with the users table aliased as `u`.
@@ -421,6 +423,7 @@ pub struct UpdateMe {
     avatar_color: Option<String>,
     notify_email: Option<bool>,
     notify_events: Option<Vec<String>>,
+    my_day: Option<crate::agenda::Prefs>,
 }
 
 pub async fn update_me(
@@ -448,6 +451,9 @@ pub async fn update_me(
     {
         return Err(AppError::BadRequest("name_required"));
     }
+    if let Some(p) = &req.my_day {
+        p.validate()?;
+    }
     let email = normalize_email(req.email.clone())?;
     if let Some(Some(e)) = &email {
         ensure_email_free(&state.db, e, Some(u.id)).await?;
@@ -455,7 +461,7 @@ pub async fn update_me(
     let user: User = sqlx::query_as(sqlf!(
         "UPDATE users SET display_name = COALESCE($2, display_name), email = CASE WHEN $7 THEN $3 ELSE email END, \
          locale = COALESCE($4, locale), theme = COALESCE($5, theme), avatar_color = COALESCE($6, avatar_color), notify_email = COALESCE($8, notify_email), \
-         notify_events = COALESCE($9, notify_events), updated_at = now() WHERE id = $1 RETURNING {USER_COLUMNS}"
+         notify_events = COALESCE($9, notify_events), my_day = COALESCE($10, my_day), updated_at = now() WHERE id = $1 RETURNING {USER_COLUMNS}"
     ))
     .bind(u.id)
     .bind(req.display_name.map(|s| s.trim().to_string()))
@@ -467,6 +473,7 @@ pub async fn update_me(
     .bind(req.notify_email)
     // known kinds only, kept in display order
     .bind(req.notify_events.map(|e| crate::notify::KINDS.iter().filter(|k| e.iter().any(|x| x == *k)).map(|k| k.to_string()).collect::<Vec<_>>()))
+    .bind(req.my_day.map(|p| serde_json::to_value(p).unwrap_or_default()))
     .fetch_one(&state.db)
     .await?;
     Ok(Json(user))

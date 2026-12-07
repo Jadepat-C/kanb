@@ -25,8 +25,27 @@ export interface User {
   /** false for an account made by single sign-on that never set a password */
   has_password: boolean
   department_id: string | null
+  /** "My day" choices; {} until changed (see lib/myday.ts for the defaults) */
+  my_day: Partial<MyDayPrefs>
   created_at: string
 }
+
+export interface MyDayPrefs {
+  show: boolean
+  /** days after today to look ahead (0 = today only) */
+  days: number
+  watching: boolean
+  created: boolean
+  overdue: boolean
+  started: boolean
+  /** cards per group before "show more" (0 = all) */
+  per_group: number
+}
+
+export const MY_DAY_DEFAULTS: MyDayPrefs = { show: true, days: 7, watching: false, created: false, overdue: true, started: true, per_group: 5 }
+export const MY_DAY_DAYS = [0, 1, 3, 7, 14, 30]
+export const MY_DAY_PER_GROUP = [3, 5, 10, 0]
+export const myDayPrefs = (u: { my_day?: Partial<MyDayPrefs> } | null | undefined): MyDayPrefs => ({ ...MY_DAY_DEFAULTS, ...(u?.my_day ?? {}) })
 
 export interface UserBrief {
   id: string

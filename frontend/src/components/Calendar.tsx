@@ -227,6 +227,7 @@ export function Calendar({
               items={byDay.get(picked) ?? []}
               onOpen={onOpen}
               draggable={!!onMove}
+              itemMenu={itemMenu}
               onNewAt={onNewAt ? () => onNewAt(moveTo(new Date(`${picked}T00:00`), null)) : undefined}
             />
           )}
@@ -283,8 +284,8 @@ function Day({
   const [adding, setAdding] = useState(false)
   const shown = items.slice(0, limit)
   const rest = items.length - shown.length
-  if (compact)
-    return (
+  if (compact) {
+    const dot = (
       <button
         ref={setNodeRef}
         type="button"
@@ -313,6 +314,9 @@ function Day({
         </span>
       </button>
     )
+    // a long press on a day: the same menu as right-clicking a day on a computer
+    return dayMenu ? dayMenu(due, dot) : dot
+  }
   const cell = (
     <div
       ref={setNodeRef}
@@ -385,7 +389,21 @@ function Day({
 }
 
 /** Phones: the cards due on the picked day, full width under the grid. Long-press one to drag it onto another day. */
-function DayList({ date, items, onOpen, draggable, onNewAt }: { date: Date; items: CalItem[]; onOpen: (id: string) => void; draggable: boolean; onNewAt?: () => void }) {
+function DayList({
+  date,
+  items,
+  onOpen,
+  draggable,
+  itemMenu,
+  onNewAt,
+}: {
+  date: Date
+  items: CalItem[]
+  onOpen: (id: string) => void
+  draggable: boolean
+  itemMenu?: ItemMenu
+  onNewAt?: () => void
+}) {
   const { t, i18n } = useTranslation()
   const loc = i18n.language === 'th' ? 'th-TH' : 'en-GB'
   return (
@@ -405,7 +423,7 @@ function DayList({ date, items, onOpen, draggable, onNewAt }: { date: Date; item
       ) : (
         <div className="flex flex-col gap-1 [&_button]:py-2 [&_button]:text-sm">
           {items.map((i) => (
-            <DraggableChip key={i.id} item={i} onOpen={onOpen} draggable={draggable && i.canMove} />
+            <DraggableChip key={i.id} item={i} onOpen={onOpen} draggable={draggable && i.canMove} itemMenu={itemMenu} />
           ))}
         </div>
       )}
