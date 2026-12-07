@@ -42,6 +42,8 @@ need configuration changes or break your data, and the image tag `:1` follows th
 
 ### Fixed
 - Label and status colours didn't show in board settings on Safari (Mac, iPhone and iPad).
+- **Security:** updated serde_json to 1.0.157 (RUSTSEC-2026-0650: deeply nested JSON in a request could overflow
+  the stack; RUSTSEC-2026-0649).
 
 ### Upgrading
 No configuration changes. The database gets three new columns (each person's My day choices, each board's
