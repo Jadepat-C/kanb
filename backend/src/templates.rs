@@ -26,11 +26,13 @@ pub struct Template {
     pub priority: i16,
     pub status_id: Option<Uuid>,
     pub label_ids: Vec<Uuid>,
+    /// assigned to each card made from it (board members only; none = the board's auto-assign rule)
+    pub assignee_ids: Vec<Uuid>,
     pub due_in_days: Option<i32>,
     pub updated_at: DateTime<Utc>,
 }
 
-const COLS: &str = "id, name, title, description, priority, status_id, label_ids, due_in_days, updated_at";
+const COLS: &str = "id, name, title, description, priority, status_id, label_ids, assignee_ids, due_in_days, updated_at";
 
 pub async fn for_board(db: &sqlx::PgPool, board_id: Uuid) -> AppResult<Vec<Template>> {
     Ok(sqlx::query_as(sqlf!("SELECT {COLS} FROM card_templates WHERE board_id = $1 ORDER BY lower(name)"))
@@ -54,6 +56,7 @@ pub struct TemplateReq {
     #[serde(default, deserialize_with = "crate::boards::double_option")]
     status_id: Option<Option<Uuid>>,
     label_ids: Option<Vec<Uuid>>,
+    assignee_ids: Option<Vec<Uuid>>,
     #[serde(default, deserialize_with = "crate::boards::double_option")]
     due_in_days: Option<Option<i32>>,
 }
@@ -86,6 +89,15 @@ async fn validate(state: &AppState, board_id: Uuid, r: &mut TemplateReq) -> AppR
             .await?;
         r.label_ids = Some(ids.iter().copied().filter(|i| valid.iter().any(|v| v.0 == *i)).collect());
     }
+    if let Some(ids) = &r.assignee_ids {
+        let valid: Vec<(Uuid,)> = sqlx::query_as("SELECT user_id FROM board_members WHERE board_id = $1 AND user_id = ANY($2)")
+            .bind(board_id)
+            .bind(ids)
+            .fetch_all(&state.db)
+            .await?;
+        let mut seen = std::collections::HashSet::new();
+        r.assignee_ids = Some(ids.iter().copied().filter(|i| valid.iter().any(|v| v.0 == *i) && seen.insert(*i)).collect());
+    }
     Ok(())
 }
 
@@ -103,8 +115,8 @@ pub async fn create(
         return Err(AppError::BadRequest("name_required"));
     }
     let t: Template = sqlx::query_as(sqlf!(
-        "INSERT INTO card_templates (id, board_id, name, title, description, priority, status_id, label_ids, due_in_days, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING {COLS}"
+        "INSERT INTO card_templates (id, board_id, name, title, description, priority, status_id, label_ids, due_in_days, created_by, assignee_ids)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING {COLS}"
     ))
     .bind(Uuid::now_v7())
     .bind(board_id)
@@ -116,6 +128,7 @@ pub async fn create(
     .bind(r.label_ids.unwrap_or_default())
     .bind(r.due_in_days.flatten())
     .bind(u.id)
+    .bind(r.assignee_ids.unwrap_or_default())
     .fetch_one(&state.db)
     .await?;
     state.hub.notify(board_id, "template", None, u.id);
@@ -140,6 +153,7 @@ pub async fn update(
             status_id = CASE WHEN $6 THEN $7 ELSE status_id END,
             label_ids = COALESCE($8, label_ids),
             due_in_days = CASE WHEN $9 THEN $10 ELSE due_in_days END,
+            assignee_ids = COALESCE($11, assignee_ids),
             updated_at = now()
          WHERE id = $1 RETURNING {COLS}"
     ))
@@ -153,6 +167,7 @@ pub async fn update(
     .bind(r.label_ids)
     .bind(r.due_in_days.is_some())
     .bind(r.due_in_days.flatten())
+    .bind(r.assignee_ids)
     .fetch_one(&state.db)
     .await?;
     state.hub.notify(board_id, "template", None, u.id);
@@ -186,9 +201,10 @@ pub async fn from_card(
         return Err(AppError::BadRequest("invalid_due_days"));
     }
     let t: Template = sqlx::query_as(sqlf!(
-        "INSERT INTO card_templates (id, board_id, name, title, description, priority, status_id, label_ids, due_in_days, created_by)
+        "INSERT INTO card_templates (id, board_id, name, title, description, priority, status_id, label_ids, due_in_days, created_by, assignee_ids)
          SELECT $2, c.board_id, COALESCE(NULLIF(trim($3), ''), c.title), c.title, c.description, c.priority, c.status_id,
-                COALESCE((SELECT array_agg(label_id) FROM card_labels WHERE card_id = c.id), '{{}}'), $4, $5
+                COALESCE((SELECT array_agg(label_id) FROM card_labels WHERE card_id = c.id), '{{}}'), $4, $5,
+                COALESCE((SELECT array_agg(user_id) FROM card_assignees WHERE card_id = c.id), '{{}}')
          FROM cards c WHERE c.id = $1
          RETURNING {COLS}"
     ))

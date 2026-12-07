@@ -25,6 +25,33 @@ pub struct Board {
     pub color: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// who new cards are assigned to (see [`AutoAssign`])
+    pub auto_assign: serde_json::Value,
+}
+
+/// Board setting: assign every new card to its creator and/or chosen members. A card template's assignees, or
+/// assignees picked for the card (a recurring rule's), take its place.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct AutoAssign {
+    pub enabled: bool,
+    pub creator: bool,
+    pub user_ids: Vec<Uuid>,
+}
+
+impl AutoAssign {
+    pub fn of(v: &serde_json::Value) -> AutoAssign {
+        serde_json::from_value(v.clone()).unwrap_or_default()
+    }
+    /// who a card created by `creator` gets
+    pub fn people(&self, creator: Uuid) -> Vec<Uuid> {
+        if !self.enabled {
+            return vec![];
+        }
+        let mut v: Vec<Uuid> = self.creator.then_some(creator).into_iter().chain(self.user_ids.iter().copied()).collect();
+        v.dedup();
+        v
+    }
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -153,7 +180,7 @@ pub async fn insert_board(
 ) -> AppResult<(Board, Vec<Uuid>, Vec<Uuid>)> {
     let board: Board = sqlx::query_as(
         "INSERT INTO boards (id, name, description, color, created_by) VALUES ($1,$2,$3,COALESCE($4,'#2f5bd3'),$5)
-         RETURNING id, name, description, color, created_at, updated_at",
+         RETURNING id, name, description, color, created_at, updated_at, auto_assign",
     )
     .bind(Uuid::now_v7())
     .bind(name)
@@ -305,7 +332,7 @@ pub async fn get_board(
     let _slot = crate::heavy(&state).await;
     let db = &state.db;
     let board: Board =
-        sqlx::query_as("SELECT id, name, description, color, created_at, updated_at FROM boards WHERE id = $1")
+        sqlx::query_as("SELECT id, name, description, color, created_at, updated_at, auto_assign FROM boards WHERE id = $1")
             .bind(id)
             .fetch_one(db)
             .await?;
@@ -366,6 +393,7 @@ pub struct UpdateBoard {
     name: Option<String>,
     description: Option<String>,
     color: Option<String>,
+    auto_assign: Option<AutoAssign>,
 }
 
 pub async fn update_board(
@@ -379,17 +407,33 @@ pub async fn update_board(
     let access = board_access(&state.db, &u, id).await?;
     access.require(perms::BOARD_MANAGE)?;
     let (old_name,): (String,) = sqlx::query_as("SELECT name FROM boards WHERE id = $1").bind(id).fetch_one(&state.db).await?;
+    // only people on the board can be auto-assigned
+    let auto_assign = match r.auto_assign {
+        Some(mut a) => {
+            let members: Vec<(Uuid,)> = sqlx::query_as("SELECT user_id FROM board_members WHERE board_id = $1 AND user_id = ANY($2)")
+                .bind(id)
+                .bind(&a.user_ids)
+                .fetch_all(&state.db)
+                .await?;
+            let mut seen = std::collections::HashSet::new();
+            a.user_ids.retain(|u| members.iter().any(|m| m.0 == *u) && seen.insert(*u));
+            Some(serde_json::to_value(a).unwrap_or_default())
+        }
+        None => None,
+    };
     if r.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
         return Err(AppError::BadRequest("name_required"));
     }
     let b: Board = sqlx::query_as(
         "UPDATE boards SET name = COALESCE($2, name), description = COALESCE($3, description), color = COALESCE($4, color),
-         updated_at = now() WHERE id = $1 RETURNING id, name, description, color, created_at, updated_at",
+         auto_assign = COALESCE($5, auto_assign),
+         updated_at = now() WHERE id = $1 RETURNING id, name, description, color, created_at, updated_at, auto_assign",
     )
     .bind(id)
     .bind(r.name.map(|s| s.trim().to_string()))
     .bind(r.description)
     .bind(r.color)
+    .bind(auto_assign)
     .fetch_one(&state.db)
     .await?;
     state.hub.notify(id, "board", None, u.id);
@@ -1204,4 +1248,20 @@ where
     D: serde::Deserializer<'de>,
 {
     Option::<T>::deserialize(de).map(Some)
+}
+
+#[cfg(test)]
+mod auto_assign_tests {
+    use super::AutoAssign;
+    use uuid::Uuid;
+
+    #[test]
+    fn who_a_new_card_goes_to() {
+        let (me, a) = (Uuid::now_v7(), Uuid::now_v7());
+        assert!(AutoAssign::of(&serde_json::json!({})).people(me).is_empty(), "off unless switched on");
+        assert!(AutoAssign { enabled: false, creator: true, user_ids: vec![a] }.people(me).is_empty(), "switched off keeps the choices");
+        assert_eq!(AutoAssign { enabled: true, creator: true, user_ids: vec![a] }.people(me), vec![me, a]);
+        assert_eq!(AutoAssign { enabled: true, creator: false, user_ids: vec![a] }.people(me), vec![a]);
+        assert_eq!(AutoAssign::of(&serde_json::json!({"enabled": true, "nope": 1})), AutoAssign::default(), "odd data = off");
+    }
 }

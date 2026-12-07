@@ -571,7 +571,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, agenda_flow, admin_boards_flow, tokens_flow):
+        for flow in (departments_flow, time_flow, agenda_flow, admin_boards_flow, auto_assign_flow, tokens_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1253,6 +1253,36 @@ def agenda_flow(w: World, f: dict):
     expect("back to the defaults", e.ok("GET", "/me")["my_day"] == {"show": True, "days": 7, "watching": False, "created": False, "overdue": True, "started": True, "per_group": 5})
     for c in (soon, late, past, theirs, watched):
         o.call("DELETE", f"/cards/{c}")
+    return n[0], problems
+
+
+def auto_assign_flow(w: World, f: dict):
+    """Board auto-assign and card template assignees: only board members, template assignees take its place."""
+    expect, problems, n = checker("auto-assign")
+    o, e, v, a = w.people["owner"], w.people["editor"], w.people["viewer"], w.admin
+    board, lst = f["board"], f["list"]
+    outsider = w.people["outsider"]
+    expect("an editor can't change it", e.call("PATCH", f"/boards/{board}", {"auto_assign": {"enabled": True, "creator": True}})[0] == 403)
+    expect("unknown fields are refused", o.call("PATCH", f"/boards/{board}", {"auto_assign": {"enabled": True, "nope": 1}})[0] in (400, 422))
+    saved = o.ok("PATCH", f"/boards/{board}", {"auto_assign": {"enabled": True, "creator": True, "user_ids": [v.id, outsider.id, v.id]}})["auto_assign"]
+    expect("only board members are kept", saved.get("user_ids") == [v.id])
+    c = e.ok("POST", f"/lists/{lst}/cards", {"title": "authz auto 1"})
+    expect("a new card goes to its creator and the chosen people", set(c["assignee_ids"]) == {e.id, v.id})
+    note = [x for x in v.ok("GET", "/notifications").get("items", []) if x.get("card_id") == c["id"] and x.get("kind") == "assigned"]
+    expect("the chosen people are told", len(note) == 1)
+    tpl = o.ok("POST", f"/boards/{board}/templates", {"name": "authz auto tpl", "title": "authz from tpl", "assignee_ids": [o.id, outsider.id]})
+    expect("a template keeps only board members", tpl["assignee_ids"] == [o.id])
+    c = e.ok("POST", f"/lists/{lst}/cards", {"title": "", "template_id": tpl["id"]})
+    expect("a template's assignees take the place of auto-assign", c["assignee_ids"] == [o.id])
+    o.ok("PATCH", f"/templates/{tpl['id']}", {"assignee_ids": []})
+    c = e.ok("POST", f"/lists/{lst}/cards", {"title": "", "template_id": tpl["id"]})
+    expect("a template without assignees uses auto-assign", set(c["assignee_ids"]) == {e.id, v.id})
+    o.ok("PATCH", f"/boards/{board}", {"auto_assign": {"enabled": False, "creator": True, "user_ids": [v.id]}})
+    c = e.ok("POST", f"/lists/{lst}/cards", {"title": "authz auto off"})
+    expect("switched off: no one", c["assignee_ids"] == [])
+    expect("switched off keeps the choices", o.ok("GET", f"/boards/{board}")["board"]["auto_assign"].get("user_ids") == [v.id])
+    o.ok("DELETE", f"/templates/{tpl['id']}")
+    o.ok("PATCH", f"/boards/{board}", {"auto_assign": {}})
     return n[0], problems
 
 

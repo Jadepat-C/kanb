@@ -118,7 +118,7 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 | GET | `/boards` | signed in | your boards (`?archived=true` for archived ones, `?q=` to search their names) |
 | POST | `/boards` | may create boards | new board: `{name, description?, color?, lists?: [names]}` |
 | GET | `/boards/{id}` | member | the board with its columns, cards, labels, statuses, members and roles |
-| PATCH | `/boards/{id}` | board.manage | `{name?, description?, color?}` |
+| PATCH | `/boards/{id}` | board.manage | `{name?, description?, color?, auto_assign?}`; `auto_assign` = `{enabled, creator, user_ids}`: assign every new card to its creator and/or these members (a template's own assignees take its place) |
 | DELETE | `/boards/{id}` | board.archive | archive the board |
 | POST | `/boards/{id}/restore` | board.archive | restore an archived board |
 | DELETE | `/boards/{id}/permanent` | board.delete | delete for good, with all its cards and files |
@@ -203,7 +203,7 @@ is `{done, failed: [{id, error}]}`.
 
 | Method | Path | Needs | What it does |
 |---|---|---|---|
-| POST | `/boards/{id}/templates` | templates.manage | card template: `{name, title, description, …}` |
+| POST | `/boards/{id}/templates` | templates.manage | card template: `{name, title, description, priority, status_id, label_ids, assignee_ids, due_in_days}` (assignees: board members only) |
 | PATCH, DELETE | `/templates/{id}` | templates.manage | change, delete |
 | GET | `/card-templates` | signed in | card templates of all your boards |
 | POST | `/templates/{id}/copy` | templates.manage on the target | copy to another board: `{board_id}` |

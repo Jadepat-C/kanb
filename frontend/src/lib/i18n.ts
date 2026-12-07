@@ -223,6 +223,7 @@ const en = {
     hint: 'Templates are reusable cards for this board: title, description and checklist, priority, status, labels and an optional due date. Use them from a column’s menu or the New card dialog, or save any card as a template from its right-click menu.',
     empty: 'No templates yet.', deleteMsg: 'Delete the template “{{name}}”? Cards already made from it are not affected.',
     dueDays: 'Due after (days)', dueDaysHint: 'Empty = no due date. 0 = due the same day.', defaultStatus: 'Board default',
+    assigneesHint: 'Each card made from this template is assigned to them.', assigneesHintAuto: 'Each card made from this template is assigned to them. None picked: the board’s auto-assign applies.',
     dueIn_one: 'due in {{count}} day', dueIn_other: 'due in {{count}} days',
   },
   audit: {
@@ -279,6 +280,12 @@ const en = {
     language: 'Language', send_one: 'Invite {{count}} person', send_other: 'Invite {{count}} people',
     deliveryNote: '“Handed to the mail server” means the server accepted it, not that it reached the inbox. Ask people to check spam, or use Send reset link later.',
     note: { handedOver: 'Handed to the mail server', createdNoMail: 'Created, but the email failed', noEmail: 'No email address', emailTaken: 'Email already used', duplicate: 'Listed twice', username_taken: 'Username taken', failed: 'Failed' },
+  },
+  autoAssign: {
+    title: 'Auto-assign new cards', hint: 'Every new card on this board gets these assignees.',
+    creator: 'The person who creates the card', people: 'And these people:',
+    nobody: 'Nobody is picked, so new cards stay unassigned.',
+    templatesWin: 'A card template with its own assignees uses those instead, and so does a card added in an assignee lane.',
   },
   adminBoards: {
     title: 'Boards', showTutorials: 'Show tutorial boards', search: 'Filter boards…', orphansOnly: 'Only boards without an active owner', orphans_one: '{{count}} board has no active owner', orphans_other: '{{count}} boards have no active owner',
@@ -887,6 +894,7 @@ const th: Dict = {
     hint: 'เทมเพลตคือการ์ดสำเร็จรูปของบอร์ดนี้: ชื่อ รายละเอียดและเช็กลิสต์ ความสำคัญ สถานะ ป้ายกำกับ และกำหนดส่ง ใช้ได้จากเมนูของคอลัมน์หรือหน้าต่างการ์ดใหม่ หรือคลิกขวาที่การ์ดเพื่อบันทึกเป็นเทมเพลต',
     empty: 'ยังไม่มีเทมเพลต', deleteMsg: 'ลบเทมเพลต “{{name}}” หรือไม่? การ์ดที่สร้างไปแล้วไม่ได้รับผลกระทบ',
     dueDays: 'ครบกำหนดหลังจาก (วัน)', dueDaysHint: 'เว้นว่าง = ไม่มีกำหนดส่ง 0 = ครบกำหนดวันเดียวกัน', defaultStatus: 'ค่าเริ่มต้นของบอร์ด',
+    assigneesHint: 'การ์ดที่สร้างจากเทมเพลตนี้จะมอบหมายให้คนเหล่านี้', assigneesHintAuto: 'การ์ดที่สร้างจากเทมเพลตนี้จะมอบหมายให้คนเหล่านี้ ถ้าไม่เลือกใคร จะใช้การมอบหมายอัตโนมัติของบอร์ด',
     dueIn_one: 'ครบกำหนดใน {{count}} วัน', dueIn_other: 'ครบกำหนดใน {{count}} วัน',
   },
   audit: {
@@ -943,6 +951,12 @@ const th: Dict = {
     language: 'ภาษา', send_one: 'เชิญ {{count}} คน', send_other: 'เชิญ {{count}} คน',
     deliveryNote: '“ส่งให้เซิร์ฟเวอร์อีเมลแล้ว” หมายถึงเซิร์ฟเวอร์รับไว้แล้ว ไม่ได้แปลว่าถึงกล่องจดหมาย ให้ผู้รับตรวจดูในสแปม หรือส่งลิงก์รีเซ็ตใหม่ภายหลัง',
     note: { handedOver: 'ส่งให้เซิร์ฟเวอร์อีเมลแล้ว', createdNoMail: 'สร้างแล้ว แต่ส่งอีเมลไม่สำเร็จ', noEmail: 'ไม่มีอีเมล', emailTaken: 'อีเมลนี้ถูกใช้แล้ว', duplicate: 'ซ้ำในรายการ', username_taken: 'ชื่อผู้ใช้ซ้ำ', failed: 'ไม่สำเร็จ' },
+  },
+  autoAssign: {
+    title: 'มอบหมายการ์ดใหม่อัตโนมัติ', hint: 'การ์ดใหม่ทุกใบในบอร์ดนี้จะมอบหมายให้คนเหล่านี้',
+    creator: 'คนที่สร้างการ์ด', people: 'และคนเหล่านี้:',
+    nobody: 'ยังไม่ได้เลือกใคร การ์ดใหม่จึงยังไม่มีผู้รับผิดชอบ',
+    templatesWin: 'เทมเพลตการ์ดที่กำหนดผู้รับผิดชอบไว้เองจะใช้ของเทมเพลตแทน รวมถึงการ์ดที่เพิ่มในแถวตามผู้รับผิดชอบ',
   },
   adminBoards: {
     title: 'บอร์ด', showTutorials: 'แสดงบอร์ดบทแนะนำ', search: 'กรองบอร์ด…', orphansOnly: 'เฉพาะบอร์ดที่ไม่มีเจ้าของที่ใช้งานอยู่', orphans_one: '{{count}} บอร์ดไม่มีเจ้าของที่ใช้งานอยู่', orphans_other: '{{count}} บอร์ดไม่มีเจ้าของที่ใช้งานอยู่',

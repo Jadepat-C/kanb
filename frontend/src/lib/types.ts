@@ -100,7 +100,18 @@ export interface Board {
   color: string
   created_at: string
   updated_at: string
+  /** who new cards are assigned to; {} = off */
+  auto_assign: Partial<AutoAssign>
 }
+
+export interface AutoAssign {
+  enabled: boolean
+  /** the person who creates the card */
+  creator: boolean
+  user_ids: string[]
+}
+
+export const autoAssignOf = (b: Board): AutoAssign => ({ enabled: false, creator: false, user_ids: [], ...b.auto_assign })
 
 export interface List {
   id: string
@@ -188,6 +199,8 @@ export interface CardTemplate {
   priority: number
   status_id: string | null
   label_ids: string[]
+  /** assigned to each card made from it (empty: the board's auto-assign rule) */
+  assignee_ids: string[]
   due_in_days: number | null
   updated_at: string
 }

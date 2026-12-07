@@ -320,14 +320,21 @@ export function Swimlanes({
     if (perm && !b.can(perm)) return false
     return by !== 'department' || lane === 'none' || deptMembers(lane).length > 0
   }
-  /** gives a new card its lane's value (merged into what a template already set) */
-  const fillLane = (c: CardSummary, lane: string, assignee?: string): Promise<unknown> => {
+  /** gives a new card its lane's value (merged into what a template already set). In person lanes the lane's person
+   *  takes the place of the board's auto-assignees; a template's own assignees stay. */
+  const fillLane = (c: CardSummary, lane: string, assignee?: string, tpl?: CardTemplate): Promise<unknown> => {
+    const kept = tpl?.assignee_ids.length ? c.assignee_ids : []
+    const assign = (who: string | undefined) => {
+      const ids = who ? uniq([...kept, who]) : kept
+      const same = ids.length === c.assignee_ids.length && ids.every((x) => c.assignee_ids.includes(x))
+      return same ? Promise.resolve() : api.put(`/cards/${c.id}/assignees`, { ids })
+    }
     switch (by) {
       case 'assignee':
-        return lane === 'none' ? Promise.resolve() : api.put(`/cards/${c.id}/assignees`, { ids: uniq([...c.assignee_ids, lane]) })
+        return assign(lane === 'none' ? undefined : lane)
       case 'department': {
         const who = assignee ?? deptMembers(lane)[0]?.user_id
-        return lane === 'none' || !who ? Promise.resolve() : api.put(`/cards/${c.id}/assignees`, { ids: uniq([...c.assignee_ids, who]) })
+        return lane === 'none' ? Promise.resolve() : !who ? Promise.resolve() : assign(who)
       }
       case 'label':
         return lane === 'none' ? Promise.resolve() : api.put(`/cards/${c.id}/labels`, { ids: uniq([...c.label_ids, lane]) })
@@ -352,7 +359,7 @@ export function Swimlanes({
     try {
       const c = await api.post<CardSummary>(`/lists/${list}/cards`, { title: '', template_id: tp.id, due_at: templateDue(tp), at: 'bottom' })
       try {
-        await fillLane(c, lane)
+        await fillLane(c, lane, undefined, tp)
       } catch (err) {
         toastError(err)
       }

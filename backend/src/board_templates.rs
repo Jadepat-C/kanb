@@ -444,7 +444,8 @@ pub struct CopyReq {
     board_id: Uuid,
 }
 
-/// Copy a card template to another board: status matched by name; labels matched by name, missing ones created.
+/// Copy a card template to another board: status matched by name; labels matched by name, missing ones created;
+/// assignees kept if they're on that board too.
 pub async fn copy_card_template(State(state): State<AppState>, CurrentUser(u): CurrentUser, Path(id): Path<Uuid>, Json(r): Json<CopyReq>) -> AppResult<Json<Value>> {
     let (src_board, t) = crate::templates::get(&state.db, id).await?;
     board_access(&state.db, &u, src_board).await?;
@@ -474,8 +475,10 @@ pub async fn copy_card_template(State(state): State<AppState>, CurrentUser(u): C
     }
     let new_id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO card_templates (id, board_id, name, title, description, priority, status_id, label_ids, due_in_days, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+        "INSERT INTO card_templates (id, board_id, name, title, description, priority, status_id, label_ids, due_in_days, created_by, assignee_ids)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+                 -- assignees who are on the other board too
+                 COALESCE((SELECT array_agg(user_id) FROM board_members WHERE board_id = $2 AND user_id = ANY($11)), '{}'))",
     )
     .bind(new_id)
     .bind(r.board_id)
@@ -487,6 +490,7 @@ pub async fn copy_card_template(State(state): State<AppState>, CurrentUser(u): C
     .bind(&label_ids)
     .bind(t.due_in_days)
     .bind(u.id)
+    .bind(&t.assignee_ids)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

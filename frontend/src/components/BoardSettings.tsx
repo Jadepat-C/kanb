@@ -16,7 +16,7 @@ import { useNavigate } from 'react-router'
 import { api } from '../lib/api'
 import { useMe } from '../lib/auth'
 import type { BoardHelpers } from '../lib/board'
-import type { CardTemplate, List, Role, UserBrief } from '../lib/types'
+import { autoAssignOf, type AutoAssign, type CardTemplate, type List, type Member, type Role, type UserBrief } from '../lib/types'
 import { toast, toastError, toastSuccess } from './toast'
 import { copyText } from '../lib/clipboard'
 import { DROP, MItem, MSep } from './menu'
@@ -133,6 +133,7 @@ function General({ b, boardId, onClose, onGone }: { b: BoardHelpers; boardId: st
           {t('common.save')}
         </Button>
       )}
+      <AutoAssignSetting b={b} boardId={boardId} can={can} />
       <div className="space-y-2 border-t border-line pt-4">
         <div className="text-sm font-medium">{t('export.title')}</div>
         <div className="flex flex-wrap gap-2">
@@ -195,6 +196,67 @@ function General({ b, boardId, onClose, onGone }: { b: BoardHelpers; boardId: st
           onClose={() => setConfirm(null)}
         />
       )}
+    </div>
+  )
+}
+
+/** Board setting: who a new card is assigned to. Saved as soon as it changes. */
+function AutoAssignSetting({ b, boardId, can }: { b: BoardHelpers; boardId: string; can: boolean }) {
+  const { t } = useTranslation()
+  const refresh = useRefresh(boardId)
+  const a = autoAssignOf(b.data!.board)
+  const save = (patch: Partial<AutoAssign>) =>
+    api.patch(`/boards/${boardId}`, { auto_assign: { ...a, ...patch } }).then(() => (refresh(), toast(t('common.saved'))), toastError)
+  return (
+    <div className="space-y-3 border-t border-line pt-4" data-testid="auto-assign">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <div className="text-sm font-medium">{t('autoAssign.title')}</div>
+          <p className="text-xs text-muted">{t('autoAssign.hint')}</p>
+        </div>
+        <Toggle checked={a.enabled} disabled={!can} onChange={(enabled) => save({ enabled, creator: enabled && !a.creator && !a.user_ids.length ? true : a.creator })} />
+      </div>
+      {a.enabled && (
+        <div className="space-y-2 pl-1">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={a.creator} disabled={!can} onChange={(e) => save({ creator: e.target.checked })} className="accent-[var(--color-accent)]" />
+            {t('autoAssign.creator')}
+          </label>
+          <div>
+            <div className="mb-1 text-xs text-muted">{t('autoAssign.people')}</div>
+            <MemberToggles members={b.data!.members} value={a.user_ids} disabled={!can} onChange={(user_ids) => save({ user_ids })} />
+          </div>
+          {!a.creator && !a.user_ids.length && <p className="text-xs text-amber-700 dark:text-amber-400">{t('autoAssign.nobody')}</p>}
+          <p className="text-xs text-muted">{t('autoAssign.templatesWin')}</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Board members as toggle chips (avatar + name). */
+function MemberToggles({ members, value, onChange, disabled }: { members: Member[]; value: string[]; onChange: (ids: string[]) => void; disabled?: boolean }) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {members.map((m) => {
+        const on = value.includes(m.user_id)
+        return (
+          <button
+            type="button"
+            key={m.user_id}
+            disabled={disabled}
+            aria-pressed={on}
+            onClick={() => onChange(on ? value.filter((x) => x !== m.user_id) : [...value, m.user_id])}
+            className={clsx(
+              'flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-xs cursor-pointer disabled:cursor-default disabled:opacity-60',
+              on ? 'border-accent bg-accent/10 font-medium' : 'border-line text-muted hover:bg-black/5 dark:hover:bg-white/5',
+            )}
+          >
+            <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={18} />
+            {m.display_name}
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -899,6 +961,7 @@ export function TemplateEditor({ b, boardId, template, onClose }: { b: BoardHelp
     priority: template?.priority ?? 0,
     status_id: template?.status_id ?? null,
     label_ids: template?.label_ids ?? [],
+    assignee_ids: template?.assignee_ids ?? [],
     due: template?.due_in_days?.toString() ?? '',
   }))
   const save = useMutation({
@@ -910,6 +973,7 @@ export function TemplateEditor({ b, boardId, template, onClose }: { b: BoardHelp
         priority: f.priority,
         status_id: f.status_id,
         label_ids: f.label_ids,
+        assignee_ids: f.assignee_ids,
         due_in_days: f.due.trim() === '' ? null : Math.max(0, parseInt(f.due, 10) || 0),
       }
       return template ? api.patch(`/templates/${template.id}`, body) : api.post(`/boards/${boardId}/templates`, body)
@@ -978,6 +1042,11 @@ export function TemplateEditor({ b, boardId, template, onClose }: { b: BoardHelp
               </div>
             </div>
           )}
+          <div>
+            <div className="mb-1 text-xs font-medium text-muted">{t('card.assignees')}</div>
+            <MemberToggles members={data.members} value={f.assignee_ids} onChange={(assignee_ids) => setF({ ...f, assignee_ids })} />
+            <p className="mt-1 text-xs text-muted">{autoAssignOf(data.board).enabled ? t('templates.assigneesHintAuto') : t('templates.assigneesHint')}</p>
+          </div>
           <Field label={t('templates.dueDays')} hint={t('templates.dueDaysHint')}>
             <Input type="number" min={0} max={3650} value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} placeholder="—" />
           </Field>

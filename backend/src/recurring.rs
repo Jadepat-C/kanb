@@ -319,10 +319,10 @@ async fn run_due(state: &AppState) -> anyhow::Result<()> {
             Local.from_local_datetime(&day.and_time(r.at_time)).earliest().map(|x| x.with_timezone(&Utc)).unwrap_or_else(Utc::now)
         });
         match crate::cards::insert_card(state, board_id, r.list_id, actor, &t.title, &t.description, due_at, Some(&t), false, &r.assignee_ids, json!({ "recurring": true })).await {
-            Ok(card_id) => {
+            Ok((card_id, assigned)) => {
                 sqlx::query("UPDATE card_recurrences SET last_card_id = $2 WHERE id = $1").bind(id).bind(card_id).execute(&state.db).await?;
                 state.hub.notify(board_id, "card", Some(card_id), actor);
-                let others: Vec<Uuid> = r.assignee_ids.iter().copied().filter(|a| *a != actor).collect();
+                let others: Vec<Uuid> = assigned.into_iter().filter(|a| *a != actor).collect();
                 crate::notify::send(state, &others, "assigned", board_id, Some(card_id), Some(actor), json!({})).await;
                 tracing::info!(recurrence = %id, card = %card_id, "recurring card created");
             }

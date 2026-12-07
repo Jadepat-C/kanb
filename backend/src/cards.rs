@@ -195,14 +195,18 @@ pub async fn create_card(
         return Err(AppError::BadRequest("title_required"));
     }
     let description = if r.description.is_empty() { tpl.as_ref().map(|t| t.description.clone()).unwrap_or_default() } else { r.description.clone() };
-    let id = insert_card(&state, board_id, list_id, u.id, title, &description, r.due_at, tpl.as_ref(), r.at.as_deref() == Some("top"), &[], json!({})).await?;
+    let (id, assigned) = insert_card(&state, board_id, list_id, u.id, title, &description, r.due_at, tpl.as_ref(), r.at.as_deref() == Some("top"), &[], json!({})).await?;
     state.hub.notify(board_id, "card", Some(id), u.id);
+    let others: Vec<Uuid> = assigned.into_iter().filter(|a| *a != u.id).collect();
+    crate::notify::send(&state, &others, "assigned", board_id, Some(id), Some(u.id), json!({})).await;
     let card = load_card_summaries(&state.db, board_id, Some(id)).await?.pop().ok_or(AppError::NotFound)?;
     Ok(Json(card))
 }
 
 /// Creates a card at the end (or top) of a column: the next number, a position, the board's first status unless the
-/// template says otherwise, the template's labels, optional assignees, and a "created" history entry.
+/// template says otherwise, the template's labels, and a "created" history entry. Assignees: `assignees` if any, else
+/// the template's, else the board's auto-assign rule; only board members. Returns the card and who it's assigned to
+/// (the caller sends the "assigned" notifications).
 #[allow(clippy::too_many_arguments)]
 pub async fn insert_card(
     state: &AppState,
@@ -216,9 +220,10 @@ pub async fn insert_card(
     top: bool,
     assignees: &[Uuid],
     extra: Value,
-) -> AppResult<Uuid> {
+) -> AppResult<(Uuid, Vec<Uuid>)> {
     let mut tx = state.db.begin().await?;
-    let (number,): (i32,) = sqlx::query_as("UPDATE boards SET card_seq = card_seq + 1, updated_at = now() WHERE id = $1 RETURNING card_seq")
+    let (number, auto): (i32, Value) =
+        sqlx::query_as("UPDATE boards SET card_seq = card_seq + 1, updated_at = now() WHERE id = $1 RETURNING card_seq, auto_assign")
         .bind(board_id)
         .fetch_one(&mut *tx)
         .await?;
@@ -263,21 +268,31 @@ pub async fn insert_card(
     }
     sync_done(&mut tx, id).await?;
     let (list_name,): (String,) = sqlx::query_as("SELECT name FROM lists WHERE id = $1").bind(list_id).fetch_one(&mut *tx).await?;
-    for a in assignees {
-        sqlx::query("INSERT INTO card_assignees (card_id, user_id) SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM board_members WHERE board_id = $3 AND user_id = $2) ON CONFLICT DO NOTHING")
-            .bind(id)
-            .bind(a)
-            .bind(board_id)
-            .execute(&mut *tx)
-            .await?;
-    }
+    let wanted: Vec<Uuid> = if !assignees.is_empty() {
+        assignees.to_vec()
+    } else if let Some(t) = tpl.filter(|t| !t.assignee_ids.is_empty()) {
+        t.assignee_ids.clone()
+    } else {
+        crate::boards::AutoAssign::of(&auto).people(actor)
+    };
+    let assigned: Vec<(Uuid,)> = sqlx::query_as(
+        "INSERT INTO card_assignees (card_id, user_id)
+         SELECT $1, m.user_id FROM board_members m WHERE m.board_id = $2 AND m.user_id = ANY($3)
+         ON CONFLICT DO NOTHING RETURNING user_id",
+    )
+    .bind(id)
+    .bind(board_id)
+    .bind(&wanted)
+    .fetch_all(&mut *tx)
+    .await?;
+    let assigned: Vec<Uuid> = assigned.into_iter().map(|a| a.0).collect();
     let mut data = json!({ "list": list_name });
     if let (Some(d), Some(extra)) = (data.as_object_mut(), extra.as_object()) {
         d.extend(extra.clone());
     }
     log_event(&mut tx, id, board_id, actor, "created", data).await?;
     tx.commit().await?;
-    Ok(id)
+    Ok((id, assigned))
 }
 
 // ---------- detail ----------

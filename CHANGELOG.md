@@ -24,6 +24,11 @@ need configuration changes or break your data, and the image tag `:1` follows th
   member of (its settings, archive, restore or members), it's written to the audit log (Activity → Boards).
 - **Add cards in swimlanes**: every lane has "+ Add card" (new or from a template), and the card starts in that
   lane: with that person, label, priority or status. In department lanes you pick who it's for from that department.
+- **Auto-assign new cards** (Board settings → General): assign every new card on a board to the person who creates
+  it and/or chosen members. Switching it off keeps your choices.
+- **Assignees on card templates**: each card made from the template goes to those people, in place of the board's
+  auto-assign. "Save as template" from a card keeps its assignees, and copying a template to another board keeps
+  the ones who are on that board.
 - **Right-click menus** in swimlanes (column headers, empty space in a lane, lane titles) and on the Gantt chart
   (bars, whole rows, column rows), like on the board.
 
@@ -39,8 +44,8 @@ need configuration changes or break your data, and the image tag `:1` follows th
 - Label and status colours didn't show in board settings on Safari (Mac, iPhone and iPad).
 
 ### Upgrading
-No configuration changes. The database gets one new column (each person's My day choices); it's added
-automatically when the app starts.
+No configuration changes. The database gets three new columns (each person's My day choices, each board's
+auto-assign setting, each card template's assignees); they're added automatically when the app starts.
 
 ## 0.4.4 (2026-11-30)
 
