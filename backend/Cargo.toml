@@ -29,7 +29,7 @@ sha2 = "0.10"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "migrate", "macros", "derive"] }
 thiserror = "2"
 totp-rs = { version = "6", features = ["otpauth", "gen_secret"] }
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 web-push-native = "0.5"
 base64ct = { version = "1", features = ["alloc"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
