@@ -120,6 +120,8 @@ export interface List {
   color: string | null
   folded: boolean
   wip_limit: number | null
+  /** linked status: cards moved here get it, cards given it move here */
+  status_id: string | null
 }
 
 export interface Status {
@@ -159,6 +161,8 @@ export interface CardSummary {
   time_minutes?: number
   /** who made it (for roles limited to their own cards) */
   created_by: string | null
+  /** owner: starts as the creator, can be handed to another member; "own cards only" roles follow it */
+  owner_id: string | null
   excerpt: string
   checklist_total: number
   checklist_done: number
@@ -247,6 +251,8 @@ export interface Card {
   remind_minutes: number | null
   done_at: string | null
   created_by: string | null
+  /** owner: starts as the creator, can be handed to another member; "own cards only" roles follow it */
+  owner_id: string | null
   created_by_name?: string | null
   created_at: string
   updated_at: string

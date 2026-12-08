@@ -35,7 +35,7 @@ import { useDragSensors } from '../lib/dnd'
 import { templateDue, type CardSummary, type CardTemplate, type List, type Member } from '../lib/types'
 import { avatarUrl, label as userLabel } from '../lib/user'
 import { CardGhost, CardTile } from './CardTile'
-import { ColumnMenuItems, QuickAdd, useColumnActions } from './Column'
+import { ColumnMenuItems, LinkedStatusDot, QuickAdd, useColumnActions } from './Column'
 import { askText } from './dialogs'
 import { ContextMenu, CTX, DROP, keepFocusAfterClose, MItem, MSep, MSub, type MenuKit } from './menu'
 import { toast, toastError, toastSuccess } from './toast'
@@ -599,7 +599,12 @@ function ColumnHeader({
           onClick={list.folded ? () => actions.update.mutate({ folded: false }) : undefined}
         >
           {list.color && <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: list.color }} />}
-          {!list.folded && <span className="flex-1 truncate text-sm font-semibold">{list.name}</span>}
+          {!list.folded && (
+            <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold">
+              <span className="truncate">{list.name}</span>
+              <LinkedStatusDot list={list} b={b} />
+            </span>
+          )}
           {!list.folded && (
             <span className={clsx('text-xs tabular-nums', over ? 'font-semibold text-red-600 dark:text-red-400' : 'text-muted')}>
               {total}

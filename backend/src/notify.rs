@@ -528,9 +528,9 @@ pub fn spawn_due_job(state: AppState) {
                      CROSS JOIN LATERAL (
                          SELECT a.user_id FROM card_assignees a WHERE a.card_id = c.id
                          UNION ALL
-                         SELECT c.created_by WHERE c.created_by IS NOT NULL
+                         SELECT c.owner_id WHERE c.owner_id IS NOT NULL
                            AND NOT EXISTS (SELECT 1 FROM card_assignees a WHERE a.card_id = c.id)
-                           AND EXISTS (SELECT 1 FROM board_members m WHERE m.board_id = c.board_id AND m.user_id = c.created_by)
+                           AND EXISTS (SELECT 1 FROM board_members m WHERE m.board_id = c.board_id AND m.user_id = c.owner_id)
                      ) r
                      JOIN lists l ON l.id = c.list_id
                      JOIN boards b ON b.id = c.board_id
@@ -641,7 +641,7 @@ async fn activity(state: &AppState) -> anyhow::Result<()> {
             "SELECT u.id, u.notify_events FROM users u
              WHERE u.is_active AND u.deleted_at IS NULL AND u.id IS DISTINCT FROM $3 AND u.notify_events && $4
                AND (u.id IN (SELECT user_id FROM card_assignees WHERE card_id = $1)
-                    OR u.id = (SELECT created_by FROM cards WHERE id = $1)
+                    OR u.id = (SELECT owner_id FROM cards WHERE id = $1)
                     OR u.id IN (SELECT user_id FROM card_watchers WHERE card_id = $1)
                     OR ($5 AND u.id IN (SELECT user_id FROM board_members WHERE board_id = $2)))
                -- only people who can still see the board

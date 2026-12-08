@@ -252,7 +252,7 @@ pub async fn board_of_card(db: &PgPool, card_id: Uuid) -> AppResult<Uuid> {
 
 /// Board of a card and who created it (for "only cards they created" roles).
 pub async fn card_owner(db: &PgPool, card_id: Uuid) -> AppResult<(Uuid, Option<Uuid>)> {
-    Ok(sqlx::query_as("SELECT board_id, created_by FROM cards WHERE id = $1 AND archived_at IS NULL")
+    Ok(sqlx::query_as("SELECT board_id, owner_id FROM cards WHERE id = $1 AND archived_at IS NULL")
         .bind(card_id)
         .fetch_one(db)
         .await?)
@@ -260,7 +260,7 @@ pub async fn card_owner(db: &PgPool, card_id: Uuid) -> AppResult<(Uuid, Option<U
 
 /// [`card_owner`] including archived cards (restore / permanent delete).
 pub async fn card_owner_any(db: &PgPool, card_id: Uuid) -> AppResult<(Uuid, Option<Uuid>)> {
-    Ok(sqlx::query_as("SELECT board_id, created_by FROM cards WHERE id = $1").bind(card_id).fetch_one(db).await?)
+    Ok(sqlx::query_as("SELECT board_id, owner_id FROM cards WHERE id = $1").bind(card_id).fetch_one(db).await?)
 }
 
 

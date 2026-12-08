@@ -1,4 +1,4 @@
-//! "My day": the open cards assigned to me (and, if I choose, the ones I watch or created) that are due soon (or
+//! "My day": the open cards assigned to me (and, if I choose, the ones I watch or own) that are due soon (or
 //! overdue) or already started, across every board I'm a member of. The page groups them by the viewer's own days
 //! (overdue, today, the coming days, started), so this only narrows them down: due by the end of the look-ahead plus a
 //! day's margin for time zones, or starting within a day.
@@ -24,7 +24,7 @@ pub struct Prefs {
     pub show: bool,
     /// days after today to look ahead (0 = today only)
     pub days: i32,
-    /// also the cards I watch / created, not only those assigned to me
+    /// also the cards I watch / own, not only those assigned to me
     pub watching: bool,
     pub created: bool,
     /// the "Overdue" and "Started" groups
@@ -71,7 +71,7 @@ pub struct AgendaCard {
     labels: Value,
     /// the board's first "done" status: ticking the card off sets it (null: the board has none)
     done_status_id: Option<Uuid>,
-    /// may I change this card's status (roles can be limited to the cards their members created)
+    /// may I change this card's status (roles can be limited to the cards their members own)
     can_status: bool,
     /// why it's on my list: "assigned", "watching" or "created"
     reason: String,
@@ -86,7 +86,7 @@ pub async fn mine(State(state): State<AppState>, CurrentUser(u): CurrentUser) ->
                 COALESCE((SELECT json_agg(json_build_object('name', x.name, 'color', x.color) ORDER BY x.name)
                           FROM card_labels cl JOIN labels x ON x.id = cl.label_id WHERE cl.card_id = c.id), '[]'::json) AS labels,
                 (SELECT d.id FROM board_statuses d WHERE d.board_id = b.id AND d.is_done ORDER BY d.position, d.name LIMIT 1) AS done_status_id,
-                COALESCE($2 OR r.is_owner OR ('cards.status' = ANY(r.permissions) AND (NOT r.own_cards_only OR c.created_by = $1)), false) AS can_status,
+                COALESCE($2 OR r.is_owner OR ('cards.status' = ANY(r.permissions) AND (NOT r.own_cards_only OR c.owner_id = $1)), false) AS can_status,
                 CASE WHEN EXISTS (SELECT 1 FROM card_assignees a WHERE a.card_id = c.id AND a.user_id = $1) THEN 'assigned'
                      WHEN EXISTS (SELECT 1 FROM card_watchers w WHERE w.card_id = c.id AND w.user_id = $1) THEN 'watching'
                      ELSE 'created' END AS reason
@@ -98,7 +98,7 @@ pub async fn mine(State(state): State<AppState>, CurrentUser(u): CurrentUser) ->
          LEFT JOIN board_statuses s ON s.id = c.status_id
          WHERE (EXISTS (SELECT 1 FROM card_assignees a WHERE a.card_id = c.id AND a.user_id = $1)
                 OR ($5 AND EXISTS (SELECT 1 FROM card_watchers w WHERE w.card_id = c.id AND w.user_id = $1))
-                OR ($6 AND c.created_by = $1))
+                OR ($6 AND c.owner_id = $1))
            AND c.archived_at IS NULL AND l.archived_at IS NULL AND b.archived_at IS NULL
            AND NOT COALESCE(s.is_done, false)
            AND (c.due_at < now() + make_interval(days => $4 + 2) OR ($7 AND c.start_at < now() + interval '1 day'))

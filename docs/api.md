@@ -136,7 +136,7 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 | Method | Path | Needs | What it does |
 |---|---|---|---|
 | POST | `/boards/{id}/lists` | lists.create | new column: `{name}` |
-| PATCH | `/lists/{id}` | lists.edit | `{name?, color?, wip_limit?, folded?, index?}` |
+| PATCH | `/lists/{id}` | lists.edit | `{name?, color?, wip_limit?, folded?, index?, status_id?}`; `status_id` links the column to a status (null: unlinked): a card moved into the column gets the status, a card given the status (`PATCH /cards/{id}`) moves to the first active linked column, and a card created in it starts with it |
 | DELETE | `/lists/{id}` | lists.delete (+ cards.delete when it has cards) | delete a column |
 | POST | `/lists/{id}/archive`, `/lists/{id}/restore` | lists.archive | archive or restore a column |
 | GET | `/boards/{id}/archived-lists` | member | archived columns |
@@ -145,7 +145,7 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 | PATCH, DELETE | `/labels/{id}` | labels.manage | rename / recolour, delete |
 | POST | `/boards/{id}/statuses` | statuses.manage | `{name, color, is_done?, index?}` |
 | PATCH, DELETE | `/statuses/{id}` | statuses.manage | change, delete |
-| POST | `/boards/{id}/roles` | roles.manage | new role: `{name, permissions, own_cards_only?, card_list_ids?}` |
+| POST | `/boards/{id}/roles` | roles.manage | new role: `{name, permissions, own_cards_only?, card_list_ids?}`; `own_cards_only` limits card changes to cards the member owns (`owner_id`) |
 | PATCH, DELETE | `/roles/{id}` | roles.manage | change, delete |
 | POST | `/boards/{id}/members` | members.manage | add someone: `{user_id, role_id}` |
 | PATCH, DELETE | `/boards/{id}/members/{user_id}` | members.manage (or yourself, to leave) | change role `{role_id}`, remove |
@@ -156,7 +156,7 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 |---|---|---|---|
 | POST | `/lists/{id}/cards` | cards.create | `{title, description?, at?: "top"|"bottom", due_at?, template_id?}` |
 | GET | `/cards/{id}` | member | the card, its attachments, and whether you watch it |
-| PATCH | `/cards/{id}` | cards.edit / cards.status / cards.due | `{title?, description?, priority?, color?, status_id?, start_at?, due_at?, remind_minutes?, estimate_minutes?}` |
+| PATCH | `/cards/{id}` | cards.edit / cards.status / cards.due | `{title?, description?, priority?, color?, status_id?, start_at?, due_at?, remind_minutes?, estimate_minutes?, owner_id?}`; `owner_id` (cards.edit) hands the card to another board member (not null). Cards carry `owner_id`: it starts as the creator, and "own cards only" roles are limited to cards they own |
 | POST | `/cards/{id}/move` | cards.move | `{list_id, index}` |
 | PUT | `/cards/{id}/labels` | cards.labels | the card's labels: `{ids}` |
 | PUT | `/cards/{id}/assignees` | cards.assign | the card's assignees: `{ids}` (board members only) |

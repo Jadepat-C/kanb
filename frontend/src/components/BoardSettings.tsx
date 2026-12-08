@@ -744,6 +744,52 @@ function Statuses({ b, boardId }: { b: BoardHelpers; boardId: string }) {
           </Button>
         </form>
       )}
+      <ColumnStatusLinks b={b} boardId={boardId} />
+    </div>
+  )
+}
+
+/** Columns ↔ statuses: a card moved into a linked column gets its status, and a card given that status moves there. */
+function ColumnStatusLinks({ b, boardId }: { b: BoardHelpers; boardId: string }) {
+  const { t } = useTranslation()
+  const refresh = useRefresh(boardId)
+  const can = b.can('lists.edit')
+  const { lists, statuses } = b.data!
+  const link = (listId: string, status_id: string | null) =>
+    api.patch(`/lists/${listId}`, { status_id }).then(() => (refresh(), toast(t('common.saved'))), toastError)
+  if (!lists.length || !statuses.length) return null
+  return (
+    <div className="space-y-2 border-t border-line pt-4" data-testid="column-status">
+      <div>
+        <div className="text-sm font-medium">{t('columnStatus.title')}</div>
+        <p className="text-xs text-muted">{t('columnStatus.hint')}</p>
+      </div>
+      <div className="divide-y divide-[var(--border)] rounded-lg border border-line">
+        {lists.map((l) => {
+          const st = statuses.find((s) => s.id === l.status_id)
+          return (
+            <div key={l.id} className="flex items-center gap-3 px-3 py-2">
+              <span className="min-w-0 flex-1 truncate text-sm">{l.name}</span>
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: st?.color ?? 'transparent' }} />
+              <select
+                aria-label={t('columnStatus.for', { column: l.name })}
+                value={l.status_id ?? ''}
+                disabled={!can}
+                onChange={(e) => link(l.id, e.target.value || null)}
+                className="h-8 w-44 rounded-md border border-line bg-surface px-2 text-sm"
+              >
+                <option value="">{t('columnStatus.none')}</option>
+                {statuses.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )
+        })}
+      </div>
+      {statuses.some((s) => lists.filter((l) => l.status_id === s.id).length > 1) && <p className="text-xs text-muted">{t('columnStatus.several')}</p>}
     </div>
   )
 }
@@ -755,7 +801,7 @@ interface ArchivedCard {
   list_name: string
   archived_at: string
   archived_by: string | null
-  created_by: string | null
+  owner_id: string | null
 }
 
 function ArchivedCards({ b, boardId }: { b: BoardHelpers; boardId: string }) {

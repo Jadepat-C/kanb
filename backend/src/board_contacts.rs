@@ -35,7 +35,7 @@ pub(crate) fn category(kind: &str) -> Option<&'static str> {
         "created" | "duplicated" => "card_created",
         "moved" => "card_moved",
         "status" => "status",
-        "assignees" => "assigned",
+        "assignees" | "owner" => "assigned",
         "title" | "description" | "priority" | "color" | "due" | "start" | "labels" | "dependencies" => "card_updated",
         "attachment_added" | "attachment_removed" => "attachments",
         "archived" | "restored" => "archived",
@@ -287,6 +287,7 @@ pub(crate) fn phrase(th: bool, kind: &str, d: &Value) -> Vec<String> {
             }
             v
         }
+        "owner" => vec![tr(format!("Owner: {} → {}", s("from"), s("to")), format!("เจ้าของ: {} → {}", s("from"), s("to")))],
         "title" => vec![tr(format!("Renamed from “{}”", s("from")), format!("เปลี่ยนชื่อจาก “{}”", s("from")))],
         "description" => vec![tr("Description edited".into(), "แก้ไขรายละเอียด".into())],
         "priority" => {

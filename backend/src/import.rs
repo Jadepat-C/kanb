@@ -309,6 +309,12 @@ async fn create(
     let first_status = statuses.iter().find(|s| !s.2).or(statuses.first()).map(|s| s.1);
     let done_status = statuses.iter().find(|s| s.2).map(|s| s.1);
     let status_named = |n: &str| statuses.iter().find(|s| s.0.eq_ignore_ascii_case(n)).map(|s| (s.1, s.2));
+    // columns linked to a status (by name)
+    for (l, id) in m.lists.iter().zip(&list_ids) {
+        if let Some((s, _)) = l.status.as_deref().and_then(status_named) {
+            sqlx::query("UPDATE lists SET status_id = $2 WHERE id = $1").bind(id).bind(s).execute(&mut *tx).await?;
+        }
+    }
     let mut label_ids = Vec::new();
     for l in &m.labels {
         let id = Uuid::now_v7();

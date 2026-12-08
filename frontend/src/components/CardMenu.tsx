@@ -50,7 +50,7 @@ export interface MenuCard {
   label_ids?: string[]
   assignee_ids?: string[]
   color?: string | null
-  created_by?: string | null
+  owner_id?: string | null
 }
 
 /** Same time of day as before (09:00 if there was none), on today + `days`. */
@@ -97,7 +97,7 @@ export function CardContextMenu({
   const [purging, setPurging] = useState(false)
   const calendar = useCalendarPick()
   // with board data: this card's permissions (some roles only change their own cards); the server enforces the rest
-  const can = (p: string) => (b ? b.canCard(p, { created_by: card.created_by ?? null }) : p === 'cards.edit' ? !!canEdit : true)
+  const can = (p: string) => (b ? b.canCard(p, { owner_id: card.owner_id ?? null }) : p === 'cards.edit' ? !!canEdit : true)
   const canCreate = b ? b.can('cards.create') : true
   // a copy lands in the same column
   const canDuplicate = b ? !!card.list_id && b.canCreateIn(card.list_id) : true

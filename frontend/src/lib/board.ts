@@ -40,8 +40,8 @@ export function useBoard(boardId: string) {
       /** holds the permission at all (for some cards at least); use canCard for one card */
       can: (p: string) => perms.has(p),
       /** the permission on this card (roles limited to their own cards) */
-      canCard: (p: string, card: { created_by: string | null } | null | undefined) =>
-        perms.has(p) && (!limited(p) || (!!card && !!me && card.created_by === me)),
+      canCard: (p: string, card: { owner_id: string | null } | null | undefined) =>
+        perms.has(p) && (!limited(p) || (!!card && !!me && card.owner_id === me)),
       /** the permission on every card, e.g. to sort a whole column */
       canAll: (p: string) => perms.has(p) && !limited(p),
       /** may add cards to this column */

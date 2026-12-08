@@ -6,6 +6,7 @@ import {
   ArrowRightLeft,
   CalendarClock,
   Check,
+  Crown,
   Download,
   Eye,
   FileText,
@@ -572,6 +573,7 @@ function EventIcon({ kind }: { kind: string }) {
   if (kind.startsWith('attachment')) return <Paperclip size={s} />
   if (kind === 'labels') return <Tag size={s} />
   if (kind === 'assignees') return <Users size={s} />
+  if (kind === 'owner') return <Crown size={s} />
   if (kind === 'due') return <CalendarClock size={s} />
   if (kind === 'archived') return <Archive size={s} />
   if (kind === 'created' || kind === 'imported') return <Plus size={s} />
@@ -590,6 +592,8 @@ function EventText({ kind, data }: { kind: string; data: Record<string, unknown>
       return <>{d.to ? t('event.due', { to: fmtDate(d.to, true) }) : t('event.dueCleared')}</>
     case 'start':
       return <>{d.to ? t('event.start', { to: fmtDate(d.to, true) }) : t('event.startCleared')}</>
+    case 'owner':
+      return <>{d.from ? t('event.owner', { from: d.from, to: d.to ?? '?' }) : t('event.ownerSet', { to: d.to ?? '?' })}</>
     case 'labels':
     case 'dependencies':
     case 'assignees': {
@@ -602,6 +606,61 @@ function EventText({ kind, data }: { kind: string; data: Record<string, unknown>
     default:
       return <>{t(`event.${kind}`, { ...d, defaultValue: kind })}</>
   }
+}
+
+/** The card's owner, and (for people who may edit the card) a list of members to hand it to. */
+function OwnerPicker({ card, b, canEdit, onPick }: { card: CardDetail['card']; b: BoardHelpers; canEdit: boolean; onPick: (id: string) => void }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const owner = card.owner_id ? b.members.get(card.owner_id) : undefined
+  const chip = (
+    <span className="flex min-w-0 items-center gap-1.5 text-sm">
+      {owner ? (
+        <>
+          <Avatar name={label(owner)} color={owner.avatar_color} src={avatarUrl(owner.avatar_id)} size={20} />
+          <span className="truncate">{label(owner)}</span>
+        </>
+      ) : (
+        <span className="text-muted">{t('card.noOwner')}</span>
+      )}
+    </span>
+  )
+  if (!canEdit) return chip
+  return (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <button
+          className="flex w-full min-w-0 items-center gap-1 rounded-md py-0.5 pr-1 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+          aria-label={t('card.changeOwner')}
+          title={t('card.changeOwner')}
+        >
+          {chip}
+          <Pencil size={12} className="ml-auto shrink-0 text-muted" />
+        </button>
+      }
+    >
+      <div className="max-h-64 space-y-0.5 overflow-y-auto" role="listbox" aria-label={t('card.owner')}>
+        {b.data!.members.map((m) => (
+          <button
+            key={m.user_id}
+            role="option"
+            aria-selected={m.user_id === card.owner_id}
+            onClick={() => {
+              setOpen(false)
+              if (m.user_id !== card.owner_id) onPick(m.user_id)
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+          >
+            <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={22} />
+            <span className="flex-1 truncate">{label(m)}</span>
+            {m.user_id === card.owner_id && <Crown size={14} className="text-amber-500" />}
+          </button>
+        ))}
+      </div>
+    </Popover>
+  )
 }
 
 function Sidebar({
@@ -710,6 +769,10 @@ function Sidebar({
 
       <Prop label={t('card.priority')}>
         <Stars value={card.priority} size={18} onChange={canEdit ? (priority) => patch({ priority }) : undefined} />
+      </Prop>
+
+      <Prop label={t('card.owner')}>
+        <OwnerPicker card={card} b={b} canEdit={canEdit} onPick={(owner_id) => patch({ owner_id })} />
       </Prop>
 
       <Prop label={t('card.assignees')}>

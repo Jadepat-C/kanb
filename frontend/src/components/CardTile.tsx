@@ -1,7 +1,7 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import clsx from 'clsx'
-import { CalendarCheck, CalendarClock, CheckSquare, CircleCheck, Eye, Link2, MessageSquare, Paperclip, Star, Timer } from 'lucide-react'
+import { CalendarCheck, CalendarClock, CheckSquare, CircleCheck, Crown, Eye, Link2, MessageSquare, Paperclip, Star, Timer } from 'lucide-react'
 import { fmtMinutes } from '../lib/time'
 import { HoverCard } from 'radix-ui'
 import { cloneElement, memo, useState, type ReactElement, type ReactNode } from 'react'
@@ -127,14 +127,32 @@ function TileBody({ card, b }: { card: CardSummary; b: BoardHelpers }) {
             {card.attachment_count}
           </span>
         )}
-        <span className="ml-auto flex -space-x-1.5">
-          {card.assignee_ids.slice(0, 4).map((id) => {
-            const m = b.members.get(id)
-            return m ? <Avatar key={id} name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={20} /> : null
-          })}
+        <span className="ml-auto flex items-center gap-1">
+          {card.owner_id && !card.assignee_ids.slice(0, 4).includes(card.owner_id) && <CardOwner id={card.owner_id} b={b} />}
+          <span className="flex -space-x-1.5">
+            {card.assignee_ids.slice(0, 4).map((id) => {
+              const m = b.members.get(id)
+              if (id === card.owner_id) return <CardOwner key={id} id={id} b={b} />
+              return m ? <Avatar key={id} name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={20} /> : null
+            })}
+          </span>
         </span>
       </div>
     </>
+  )
+}
+
+/** The owner's avatar with a small crown (on their assignee avatar when they're also assigned). */
+function CardOwner({ id, b }: { id: string; b: BoardHelpers }) {
+  const { t } = useTranslation()
+  const m = b.members.get(id)
+  if (!m) return null
+  const name = t('card.ownerIs', { name: label(m) })
+  return (
+    <span className="relative inline-flex shrink-0" title={name} aria-label={name} role="img" data-testid="card-owner">
+      <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={20} />
+      <Crown size={10} strokeWidth={2.5} className="absolute -top-1.5 left-1/2 -translate-x-1/2 fill-amber-400 text-amber-500" />
+    </span>
   )
 }
 
@@ -148,6 +166,7 @@ export interface GlimpseInfo {
   start_at?: string | null
   due_at?: string | null
   people: string[]
+  owner?: string
   excerpt: string
   /** extra line, e.g. "Board · Column" */
   sub?: string
@@ -170,6 +189,7 @@ export function glimpseOf(card: CardSummary, d: GlimpseData, sub?: string): Glim
     start_at: card.start_at,
     due_at: card.due_at,
     people: card.assignee_ids.map((id) => d.members.get(id)).filter((m): m is Member => !!m).map((m) => label(m)),
+    owner: card.owner_id && d.members.get(card.owner_id) ? label(d.members.get(card.owner_id)!) : undefined,
     excerpt: card.excerpt,
     sub,
   }
@@ -203,6 +223,7 @@ function Preview({ g }: { g: GlimpseInfo }) {
         {g.start_at && <span>· {t('card.start')}: {fmtDate(g.start_at, true)}</span>}
         {g.due_at && <span>· {t('card.due')}: {fmtDate(g.due_at, true)}</span>}
         {g.people.length > 0 && <span>· {g.people.join(', ')}</span>}
+        {g.owner && <span>· {t('card.ownerIs', { name: g.owner })}</span>}
       </div>
       {g.excerpt ? (
         <div className="max-h-64 overflow-hidden border-t border-line pt-2">

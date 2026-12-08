@@ -82,6 +82,12 @@ def seed(path: str) -> None:
     s["totp_secret"] = u.ok("POST", "/me/2fa/setup")["secret"]
     s["totp_step"] = int(time.time()) // 30
     u.ok("POST", "/me/2fa/enable", {"code": totp(s["totp_secret"], s["totp_step"])})
+    # a card made by someone other than the admin (cards get an owner in 0.5.1: their creator)
+    s["user_id"] = u.ok("GET", "/me")["id"]
+    ub = u.ok("POST", "/boards", {"name": "Upgrade person's board"})["id"]
+    ul = u.ok("GET", f"/boards/{ub}")["lists"]
+    ul = ul[0]["id"] if ul else u.ok("POST", f"/boards/{ub}/lists", {"name": "To do"})["id"]
+    s["user_board"], s["user_card"] = ub, u.ok("POST", f"/lists/{ul}/cards", {"title": "Made by the upgrade person"})["id"]
     with open(path, "w") as f:
         json.dump(s, f)
     print("seeded")
@@ -107,6 +113,13 @@ def check(path: str) -> int:
     card = card if isinstance(card, dict) else {}
     expect("description kept", "Written by the old version" in json.dumps(card))
     expect("label kept", any(lb.get("name") == "Upgrade" for lb in board.get("labels", [])) if isinstance(board, dict) else False)
+    # 0.5.1: cards are owned by whoever created them; columns start without a linked status
+    me = admin.ok("GET", "/me")["id"]
+    expect("the admin's card is owned by the admin", card.get("card", {}).get("owner_id") == me, card.get("card", {}).get("owner_id"))
+    st, ub = admin.call("GET", f"/boards/{s['user_board']}")
+    uc = next((c for c in (ub or {}).get("cards", []) if c.get("id") == s["user_card"]), {}) if st == 200 and isinstance(ub, dict) else {}
+    expect("another person's card is owned by them", uc.get("owner_id") == s["user_id"], (st, uc.get("owner_id")))
+    expect("columns start unlinked", all(l.get("status_id") is None for l in (board or {}).get("lists", [])) if isinstance(board, dict) else False)
     st, tl = admin.call("GET", f"/cards/{s['card']}/timeline")
     expect("comment kept", st == 200 and s["comment"] in json.dumps(tl), st)
     try:

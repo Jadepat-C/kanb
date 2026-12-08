@@ -256,6 +256,8 @@ pub struct List {
     pub color: Option<String>,
     pub folded: bool,
     pub wip_limit: Option<i32>,
+    /// linked status: cards moved here get it, cards given it move here
+    pub status_id: Option<Uuid>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -337,7 +339,7 @@ pub async fn get_board(
             .fetch_one(db)
             .await?;
     let lists: Vec<List> = sqlx::query_as(
-        r#"SELECT id, name, position, color, folded, wip_limit FROM lists WHERE board_id = $1 AND archived_at IS NULL
+        r#"SELECT id, name, position, color, folded, wip_limit, status_id FROM lists WHERE board_id = $1 AND archived_at IS NULL
            ORDER BY position COLLATE "C""#,
     )
     .bind(id)
@@ -517,7 +519,7 @@ pub async fn create_list(
     let pos = position::between(last.as_ref().map(|l| l.0.as_str()), None);
     let list: List = sqlx::query_as(
         "INSERT INTO lists (id, board_id, name, position) VALUES ($1,$2,$3,$4)
-         RETURNING id, name, position, color, folded, wip_limit",
+         RETURNING id, name, position, color, folded, wip_limit, status_id",
     )
     .bind(Uuid::now_v7())
     .bind(board_id)
@@ -538,6 +540,9 @@ pub struct UpdateList {
     color: Option<Option<String>>,
     #[serde(default, deserialize_with = "double_option")]
     wip_limit: Option<Option<i32>>,
+    /// link the column to a status (null: no link)
+    #[serde(default, deserialize_with = "double_option")]
+    status_id: Option<Option<Uuid>>,
     /// New index among the board's lists (0-based).
     index: Option<usize>,
 }
@@ -551,6 +556,13 @@ pub async fn update_list(
     check_color(r.color.as_ref().and_then(|c| c.as_deref()))?;
     let board_id = board_of_list(&state.db, id).await?;
     board_access(&state.db, &u, board_id).await?.require(perms::LISTS_EDIT)?;
+    if let Some(Some(sid)) = r.status_id {
+        let ok: Option<(Uuid,)> =
+            sqlx::query_as("SELECT id FROM board_statuses WHERE id = $1 AND board_id = $2").bind(sid).bind(board_id).fetch_optional(&state.db).await?;
+        if ok.is_none() {
+            return Err(AppError::BadRequest("invalid_status"));
+        }
+    }
     let mut tx = state.db.begin().await?;
     let new_pos = match r.index {
         Some(index) => {
@@ -570,8 +582,9 @@ pub async fn update_list(
         "UPDATE lists SET name = COALESCE($2, name), folded = COALESCE($3, folded),
             color = CASE WHEN $4 THEN $5 ELSE color END,
             wip_limit = CASE WHEN $6 THEN $7 ELSE wip_limit END,
-            position = COALESCE($8, position)
-         WHERE id = $1 RETURNING id, name, position, color, folded, wip_limit",
+            position = COALESCE($8, position),
+            status_id = CASE WHEN $9 THEN $10 ELSE status_id END
+         WHERE id = $1 RETURNING id, name, position, color, folded, wip_limit, status_id",
     )
     .bind(id)
     .bind(r.name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
@@ -581,6 +594,8 @@ pub async fn update_list(
     .bind(r.wip_limit.is_some())
     .bind(r.wip_limit.flatten())
     .bind(new_pos)
+    .bind(r.status_id.is_some())
+    .bind(r.status_id.flatten())
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -600,7 +615,7 @@ pub async fn delete_list(
     access.require(perms::LISTS_DELETE)?;
     let mut tx = state.db.begin().await?;
     let cards: Vec<(Uuid, Option<Uuid>)> =
-        sqlx::query_as("SELECT id, created_by FROM cards WHERE list_id = $1").bind(id).fetch_all(&mut *tx).await?;
+        sqlx::query_as("SELECT id, owner_id FROM cards WHERE list_id = $1").bind(id).fetch_all(&mut *tx).await?;
     // every card in it must be one they may delete
     for (_, creator) in &cards {
         access.require_on(perms::CARDS_DELETE, *creator)?;

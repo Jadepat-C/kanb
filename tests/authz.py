@@ -571,7 +571,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, agenda_flow, admin_boards_flow, auto_assign_flow, tokens_flow):
+        for flow in (departments_flow, time_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, tokens_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1253,6 +1253,153 @@ def agenda_flow(w: World, f: dict):
     expect("back to the defaults", e.ok("GET", "/me")["my_day"] == {"show": True, "days": 7, "watching": False, "created": False, "overdue": True, "started": True, "per_group": 5})
     for c in (soon, late, past, theirs, watched):
         o.call("DELETE", f"/cards/{c}")
+    return n[0], problems
+
+
+def column_status_flow(w: World, f: dict):
+    """Columns linked to statuses: moving sets the status, setting the status moves the card; archived and deleted
+    columns and deleted statuses drop out of the link."""
+    expect, problems, n = checker("column status")
+    o, v = w.people["owner"], w.people["viewer"]
+    board = o.ok("POST", "/boards", {"name": "authz colstatus " + RUN, "description": "", "lists": ["A", "B", "C", "D"]})["id"]
+    d = o.ok("GET", f"/boards/{board}")
+    A, B, C, D = (l["id"] for l in d["lists"])
+    st = o.ok("POST", f"/boards/{board}/statuses", {"name": "authz Shipped", "color": "#22c55e"})["id"]
+    st2 = o.ok("POST", f"/boards/{board}/statuses", {"name": "authz Review", "color": "#0ea5e9"})["id"]
+    o.ok("PATCH", f"/statuses/{st}", {"is_done": True})
+    o.ok("POST", f"/boards/{board}/members", {"user_id": v.id, "role_id": next(r["id"] for r in d["roles"] if r["name"] == "Viewer")})
+    other_status = o.ok("GET", f"/boards/{f['board']}")["statuses"][0]["id"]
+    expect("a viewer can't link a column", v.call("PATCH", f"/lists/{B}", {"status_id": st})[0] == 403)
+    expect("another board's status is refused", o.call("PATCH", f"/lists/{B}", {"status_id": other_status})[0] == 400)
+    expect("linking saves", o.ok("PATCH", f"/lists/{B}", {"status_id": st})["status_id"] == st)
+    card = lambda cid: next(c for c in o.ok("GET", f"/boards/{board}")["cards"] if c["id"] == cid)
+    mk = lambda lst, title: o.ok("POST", f"/lists/{lst}/cards", {"title": title})["id"]
+    c1 = mk(A, "authz cs 1")
+    first_status = card(c1)["status_id"]
+    o.ok("POST", f"/cards/{c1}/move", {"list_id": B, "index": 0})
+    expect("moving into a linked column sets its status", card(c1)["status_id"] == st)
+    expect("a done status marks it finished", o.ok("GET", f"/cards/{c1}")["card"]["done_at"] is not None)
+    o.ok("POST", f"/cards/{c1}/move", {"list_id": A, "index": 0})
+    expect("moving out keeps the status", card(c1)["status_id"] == st)
+    o.ok("PATCH", f"/cards/{c1}", {"status_id": first_status})
+    expect("an unlinked status doesn't move it", card(c1)["list_id"] == A)
+    o.ok("PATCH", f"/cards/{c1}", {"status_id": st})
+    expect("setting the linked status moves it to the column", card(c1)["list_id"] == B)
+    expect("a new card made in a linked column starts with its status", card(mk(B, "authz cs new"))["status_id"] == st)
+    # the link travels with "save as board template" and with an export → import (by status name)
+    st_name = lambda dd, sid: next((x["name"] for x in dd["statuses"] if x["id"] == sid), None)
+    linked_B = lambda dd: st_name(dd, next(l for l in dd["lists"] if l["name"] == "B")["status_id"])
+    bt = o.ok("POST", f"/boards/{board}/save-as-template", {"name": "authz cs tpl " + RUN})
+    nb = o.ok("POST", "/boards", {"name": "authz cs from tpl " + RUN, "description": "", "lists": [], "template_id": bt["id"]})["id"]
+    expect("a board made from a template keeps the link", linked_B(o.ok("GET", f"/boards/{nb}")) == "authz Shipped")
+    exported = o.ok("GET", f"/boards/{board}/export?format=json")
+    expect("the export names the linked status", any(c.get("status") == "authz Shipped" for c in exported.get("columns", [])))
+    code, imported = o.upload("/import", "cs.json", json.dumps(exported).encode(), "application/json", {"name": "authz cs import " + RUN})
+    ib = imported.get("board_id") if code == 200 else None
+    expect("an imported board keeps the link", bool(ib) and linked_B(o.ok("GET", f"/boards/{ib}")) == "authz Shipped")
+    for extra in filter(None, (nb, ib)):
+        o.ok("DELETE", f"/boards/{extra}")
+        o.ok("DELETE", f"/boards/{extra}/permanent")
+    o.ok("DELETE", f"/board-templates/{bt['id']}")
+    # several columns on one status: the first, unless already in one
+    o.ok("PATCH", f"/lists/{A}", {"status_id": st2})
+    o.ok("PATCH", f"/lists/{C}", {"status_id": st2})
+    c2 = mk(C, "authz cs 2")
+    o.ok("PATCH", f"/cards/{c2}", {"status_id": st})
+    o.ok("PATCH", f"/cards/{c2}", {"status_id": st2})
+    expect("given a status of several columns, it goes to the first", card(c2)["list_id"] == A)
+    c3 = mk(C, "authz cs 3")
+    expect("one already in a linked column stays", card(c3)["status_id"] == st2 and card(c3)["list_id"] == C)
+    # bulk move follows the link too
+    c4 = mk(D, "authz cs 4")
+    o.ok("POST", f"/boards/{board}/cards/bulk", {"card_ids": [c4], "action": "move", "list_id": B})
+    expect("a bulk move sets the status", card(c4)["status_id"] == st)
+    # archived column: skipped; deleted column: the link goes with it
+    o.ok("POST", f"/lists/{A}/archive")
+    o.ok("PATCH", f"/cards/{c4}", {"status_id": st2})
+    expect("an archived column is skipped (next linked column)", card(c4)["list_id"] == C)
+    o.ok("DELETE", f"/lists/{C}")
+    c5 = mk(D, "authz cs 5")
+    o.ok("PATCH", f"/cards/{c5}", {"status_id": st2})
+    expect("with the column deleted, the status no longer moves cards", card(c5)["list_id"] == D and card(c5)["status_id"] == st2)
+    # deleted status: the column is unlinked
+    o.ok("DELETE", f"/statuses/{st}")
+    lists = {l["id"]: l for l in o.ok("GET", f"/boards/{board}")["lists"]}
+    expect("deleting the status unlinks the column", lists[B]["status_id"] is None)
+    o.ok("POST", f"/cards/{c5}/move", {"list_id": B, "index": 0})
+    expect("an unlinked column leaves the status alone", card(c5)["status_id"] == st2)
+    o.ok("DELETE", f"/boards/{board}")
+    o.ok("DELETE", f"/boards/{board}/permanent")
+    return n[0], problems
+
+
+def owner_flow(w: World, f: dict):
+    """Card owner: starts as the creator, can be handed to a member; "own cards only" roles follow the owner."""
+    expect, problems, n = checker("card owner")
+    o, e, c, v, x = w.people["owner"], w.people["editor"], w.people["commenter"], w.people["viewer"], w.people["outsider"]
+    board = o.ok("POST", "/boards", {"name": "authz owner " + RUN, "description": "", "lists": ["A", "B"]})["id"]
+    d = o.ok("GET", f"/boards/{board}")
+    A, B = (l["id"] for l in d["lists"])
+    editor = next(r for r in d["roles"] if r["name"] == "Editor")
+    limited = o.ok("POST", f"/boards/{board}/roles", {"name": "authz limited", "permissions": editor["permissions"], "own_cards_only": True})["id"]
+    viewer_role = next(r["id"] for r in d["roles"] if r["name"] == "Viewer")
+    for who, role in ((e, limited), (c, limited), (v, viewer_role)):
+        o.ok("POST", f"/boards/{board}/members", {"user_id": who.id, "role_id": role})
+    card = lambda cid: next(k for k in o.ok("GET", f"/boards/{board}")["cards"] if k["id"] == cid)
+    k = e.ok("POST", f"/lists/{A}/cards", {"title": "authz owned"})["id"]
+    expect("a new card is owned by its creator", card(k)["owner_id"] == e.id)
+    expect("the card detail has the owner", o.ok("GET", f"/cards/{k}")["card"]["owner_id"] == e.id)
+    expect("a limited member can't edit someone else's card", c.call("PATCH", f"/cards/{k}", {"priority": 2})[0] == 403)
+    expect("…nor take it over", c.call("PATCH", f"/cards/{k}", {"owner_id": c.id})[0] == 403)
+    expect("a viewer can't change the owner", v.call("PATCH", f"/cards/{k}", {"owner_id": v.id})[0] == 403)
+    st, err = e.call("PATCH", f"/cards/{k}", {"owner_id": x.id})
+    expect("an outsider can't be the owner", st == 400 and (err or {}).get("error") == "invalid_owner")
+    expect("null leaves the owner as is", e.call("PATCH", f"/cards/{k}", {"owner_id": None})[0] == 200 and card(k)["owner_id"] == e.id)
+    expect("the owner hands the card over", e.call("PATCH", f"/cards/{k}", {"owner_id": c.id})[0] == 200 and card(k)["owner_id"] == c.id)
+    tl = o.ok("GET", f"/cards/{k}/timeline")
+    ev = [i for i in (tl if isinstance(tl, list) else tl.get("items", [])) if i.get("kind") == "owner"]
+    expect("the handover is in the card's history", len(ev) == 1)
+    expect("the previous owner loses the rights", e.call("PATCH", f"/cards/{k}", {"priority": 1})[0] == 403
+           and e.call("POST", f"/cards/{k}/move", {"list_id": B, "index": 0})[0] == 403)
+    expect("the new owner gets them", c.call("PATCH", f"/cards/{k}", {"priority": 3})[0] == 200
+           and c.call("POST", f"/cards/{k}/move", {"list_id": B, "index": 0})[0] == 200)
+    bulk = f"/boards/{board}/cards/bulk"
+    r1 = e.ok("POST", bulk, {"card_ids": [k], "action": "update", "changes": {"priority": 0}})
+    r2 = c.ok("POST", bulk, {"card_ids": [k], "action": "update", "changes": {"priority": 1}})
+    expect("bulk changes follow the owner", r1["done"] == 0 and r2["done"] == 1)
+    up = c.upload(f"/cards/{k}/attachments", "o.txt", b"owner file")
+    fid = (up[1] or {}).get("id") if up[0] == 200 else None
+    expect("the new owner can attach and delete files", bool(fid) and c.call("DELETE", f"/attachments/{fid}")[0] in (200, 204))
+    o.ok("PATCH", f"/cards/{k}", {"owner_id": o.id})
+    expect("the board owner can hand any card around", card(k)["owner_id"] == o.id)
+    # My day "cards I own"
+    import datetime as dt
+    soon = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)).isoformat()
+    o.ok("PATCH", f"/cards/{k}", {"owner_id": c.id, "due_at": soon})
+    c.ok("PATCH", "/me", {"my_day": {"created": True}})
+    got = {i["id"]: i for i in c.ok("GET", "/me/agenda")}
+    expect("My day lists a card I was handed", got.get(k, {}).get("reason") == "created")
+    c.ok("PATCH", "/me", {"my_day": {}})
+    # the public link doesn't give out who owns what
+    share = o.ok("PUT", f"/boards/{board}/share", {"enabled": True, "comments": False, "files": False})
+    pub = Client("anon").call("GET", "/public/" + share["url"].rsplit("/p/", 1)[1])[1]
+    expect("the public link has no owners", all(i.get("owner_id") is None for i in pub["cards"]))
+    o.ok("PUT", f"/boards/{board}/share", {"enabled": False})
+    # copies made by import and board templates are owned by whoever made them
+    code, imp = e.upload("/import", "own.json", json.dumps(o.ok("GET", f"/boards/{board}/export?format=json")).encode(), "application/json", {"name": "authz owner import " + RUN})
+    ib = imp.get("board_id") if code == 200 else None
+    expect("imported cards are owned by the importer", bool(ib) and all(i["owner_id"] == e.id for i in e.ok("GET", f"/boards/{ib}")["cards"]))
+    bt = o.ok("POST", f"/boards/{board}/save-as-template", {"name": "authz owner tpl " + RUN, "include_cards": True})
+    nb = o.ok("POST", "/boards", {"name": "authz owner from tpl " + RUN, "description": "", "lists": [], "template_id": bt["id"]})["id"]
+    cards = o.ok("GET", f"/boards/{nb}")["cards"]
+    expect("cards from a board template are owned by its user", bool(cards) and all(i["owner_id"] == o.id for i in cards))
+    o.ok("DELETE", f"/board-templates/{bt['id']}")
+    if ib:
+        e.ok("DELETE", f"/boards/{ib}")
+        e.ok("DELETE", f"/boards/{ib}/permanent")
+    for b_ in (nb, board):
+        o.ok("DELETE", f"/boards/{b_}")
+        o.ok("DELETE", f"/boards/{b_}/permanent")
     return n[0], problems
 
 

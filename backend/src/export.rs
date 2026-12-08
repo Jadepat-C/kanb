@@ -53,6 +53,7 @@ struct XCard {
     waits_for: Vec<i32>,
     created_at: DateTime<Utc>,
     created_by: Option<String>,
+    owner: Option<String>,
     updated_at: DateTime<Utc>,
     archived_at: Option<DateTime<Utc>>,
     estimate_minutes: Option<i32>,
@@ -97,8 +98,9 @@ async fn collect(state: &AppState, board_id: Uuid) -> AppResult<Export> {
     let dn = crate::auth::DISPLAY_NAME_SQL;
     let (name, description, color, created_at, archived_at): (String, String, String, DateTime<Utc>, Option<DateTime<Utc>>) =
         sqlx::query_as("SELECT name, description, color, created_at, archived_at FROM boards WHERE id = $1").bind(board_id).fetch_one(&state.db).await?;
-    let lists: Vec<(String, Option<String>, Option<i32>, bool, Uuid)> = sqlx::query_as(
-        "SELECT name, color, wip_limit, archived_at IS NOT NULL, id FROM lists WHERE board_id = $1 ORDER BY archived_at IS NOT NULL, position COLLATE \"C\"",
+    let lists: Vec<(String, Option<String>, Option<i32>, bool, Uuid, Option<String>)> = sqlx::query_as(
+        "SELECT l.name, l.color, l.wip_limit, l.archived_at IS NOT NULL, l.id, s.name FROM lists l LEFT JOIN board_statuses s ON s.id = l.status_id
+         WHERE l.board_id = $1 ORDER BY l.archived_at IS NOT NULL, l.position COLLATE \"C\"",
     )
     .bind(board_id)
     .fetch_all(&state.db)
@@ -120,7 +122,8 @@ async fn collect(state: &AppState, board_id: Uuid) -> AppResult<Export> {
                 COALESCE((SELECT array_agg({dn} ORDER BY u.display_name) FROM card_assignees a JOIN users u ON u.id = a.user_id WHERE a.card_id = c.id), '{{}}') AS assignees,
                 c.start_at, c.due_at,
                 COALESCE((SELECT array_agg(p.number ORDER BY p.number) FROM card_dependencies d JOIN cards p ON p.id = d.depends_on WHERE d.card_id = c.id), '{{}}') AS waits_for,
-                c.created_at, (SELECT {dn} FROM users u WHERE u.id = c.created_by) AS created_by, c.updated_at, c.archived_at,
+                c.created_at, (SELECT {dn} FROM users u WHERE u.id = c.created_by) AS created_by,
+                (SELECT {dn} FROM users u WHERE u.id = c.owner_id) AS owner, c.updated_at, c.archived_at,
                 c.estimate_minutes,
                 COALESCE((SELECT sum(minutes) FROM time_entries t WHERE t.card_id = c.id AND t.ended_at IS NOT NULL), 0)::int8 AS logged_minutes
          FROM cards c JOIN lists l ON l.id = c.list_id LEFT JOIN board_statuses s ON s.id = c.status_id
@@ -150,7 +153,7 @@ async fn collect(state: &AppState, board_id: Uuid) -> AppResult<Export> {
     let json = json!({
         "format": "kanban-board-export", "version": 1, "exported_at": Utc::now(),
         "board": { "name": name, "description": description, "color": color, "created_at": created_at, "archived_at": archived_at },
-        "columns": lists.iter().map(|(n, c, w, a, _)| json!({ "name": n, "color": c, "wip_limit": w, "archived": a })).collect::<Vec<_>>(),
+        "columns": lists.iter().map(|(n, c, w, a, _, st)| json!({ "name": n, "color": c, "wip_limit": w, "archived": a, "status": st })).collect::<Vec<_>>(),
         "statuses": statuses.iter().map(|(n, c, d)| json!({ "name": n, "color": c, "done": d })).collect::<Vec<_>>(),
         "labels": labels.iter().map(|(n, c)| json!({ "name": n, "color": c })).collect::<Vec<_>>(),
         "members": members.iter().map(|(n, u, r)| json!({ "name": n, "username": u, "role": r })).collect::<Vec<_>>(),
@@ -208,7 +211,7 @@ fn csv(cards: &[XCard]) -> Vec<u8> {
     let q = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
     let mut out = String::from("\u{feff}");
     let head = [
-        "Number", "Title", "Column", "Status", "Done", "Priority", "Labels", "Assignees", "Start", "Due", "Finished", "Waits for", "Created", "Created by", "Archived",
+        "Number", "Title", "Column", "Status", "Done", "Priority", "Labels", "Assignees", "Start", "Due", "Finished", "Waits for", "Created", "Created by", "Owner", "Archived",
         "Estimate (hours)", "Time logged (hours)", "Description",
     ];
     out += &head.iter().map(|h| q(h)).collect::<Vec<_>>().join(",");
@@ -229,6 +232,7 @@ fn csv(cards: &[XCard]) -> Vec<u8> {
             c.waits_for.iter().map(|n| format!("#{n}")).collect::<Vec<_>>().join(", "),
             local(&Some(c.created_at)),
             c.created_by.clone().unwrap_or_default(),
+            c.owner.clone().unwrap_or_default(),
             local(&c.archived_at),
             c.estimate_minutes.map(hours).unwrap_or_default(),
             if c.logged_minutes > 0 { hours(c.logged_minutes as i32) } else { String::new() },

@@ -3,7 +3,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Archive, ArrowDownUp, LayoutTemplate, ChevronsLeftRight, ChevronsRightLeft, Gauge, GripVertical, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArrowDownUp, CircleDot, LayoutTemplate, ChevronsLeftRight, ChevronsRightLeft, Gauge, GripVertical, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../lib/api'
@@ -169,8 +169,9 @@ export function Column({
               />
             </form>
           ) : (
-            <h3 className="flex-1 truncate text-sm font-semibold" onDoubleClick={() => canManage && setRenaming(true)}>
-              {list.name}
+            <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold" onDoubleClick={() => canManage && setRenaming(true)}>
+              <span className="truncate">{list.name}</span>
+              <LinkedStatusDot list={list} b={b} />
             </h3>
           )}
           <span className={clsx('rounded px-1.5 text-xs', over ? 'bg-red-500/15 font-semibold text-red-600' : 'text-muted')}>
@@ -385,6 +386,18 @@ export function ColumnMenuItems({
           <MItem M={M} onSelect={setWip}>
             <Gauge size={14} /> {t('board.wipLimit')}
           </MItem>
+          {b.data!.statuses.length > 0 && (
+            <MSub M={M} icon={<CircleDot size={14} />} label={t('columnStatus.menu')}>
+              <MItem M={M} checked={!list.status_id} onSelect={() => update.mutate({ status_id: null })}>
+                {t('columnStatus.none')}
+              </MItem>
+              {b.data!.statuses.map((st) => (
+                <MItem key={st.id} M={M} checked={list.status_id === st.id} onSelect={() => update.mutate({ status_id: st.id })}>
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: st.color }} /> {st.name}
+                </MItem>
+              ))}
+            </MSub>
+          )}
         </>
       )}
       {(b.can('lists.archive') || b.can('lists.delete')) && <MSep M={M} />}
@@ -476,5 +489,21 @@ export function QuickAdd({
         </Button>
       </div>
     </form>
+  )
+}
+
+/** A dot after a column's name when it's linked to a status (hover: which one). */
+export function LinkedStatusDot({ list, b }: { list: List; b: BoardHelpers }) {
+  const { t } = useTranslation()
+  const st = list.status_id ? b.data?.statuses.find((s) => s.id === list.status_id) : undefined
+  if (!st) return null
+  return (
+    <span
+      className="h-2 w-2 shrink-0 rounded-full ring-2 ring-[var(--surface)]"
+      style={{ background: st.color }}
+      title={t('columnStatus.dot', { status: st.name })}
+      aria-label={t('columnStatus.dot', { status: st.name })}
+      role="img"
+    />
   )
 }

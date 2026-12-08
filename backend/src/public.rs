@@ -176,7 +176,7 @@ pub async fn board(State(state): State<AppState>, Path(token): Path<String>) -> 
     let db = &state.db;
     let board: BoardInfo = sqlx::query_as("SELECT name, description, color FROM boards WHERE id = $1").bind(b.id).fetch_one(db).await?;
     let lists: Vec<List> = sqlx::query_as(
-        r#"SELECT id, name, position, color, folded, wip_limit FROM lists WHERE board_id = $1 AND archived_at IS NULL
+        r#"SELECT id, name, position, color, folded, wip_limit, status_id FROM lists WHERE board_id = $1 AND archived_at IS NULL
            ORDER BY position COLLATE "C""#,
     )
     .bind(b.id)
@@ -186,6 +186,7 @@ pub async fn board(State(state): State<AppState>, Path(token): Path<String>) -> 
     for c in &mut cards {
         // who created a card is not a visitor's business; counts of hidden things aren't either
         c.created_by = None;
+        c.owner_id = None;
         // time tracking is for the team
         c.estimate_minutes = None;
         c.time_minutes = 0;

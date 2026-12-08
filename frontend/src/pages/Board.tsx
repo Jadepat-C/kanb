@@ -514,7 +514,7 @@ export function BoardPage() {
           <span title={online ? t('board.live') : t('board.offline')} className={online ? 'text-green-600' : 'text-muted'}>
             {online ? <Wifi size={15} /> : <WifiOff size={15} />}
           </span>
-          <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>
+          <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)} aria-label={t('board.settings')} title={t('board.settings')}>
             <Settings size={14} /> <span className="hidden sm:inline">{t('board.settings')}</span>
           </Button>
         </div>

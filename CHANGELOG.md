@@ -7,7 +7,30 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
-## Unreleased
+## 0.5.1 (2026-12-08)
+
+### New
+- **Link a column to a status** (Board settings → Statuses → Columns and statuses, or "Linked status" in a column's
+  menu): a card moved into the column gets that status, and a card given that status moves to the column (to the
+  first one, if several columns share the status, unless it's already in one of them). New cards made in the column
+  start with its status. Linked columns show a dot in the status colour. Cards already on the board aren't changed.
+  Archived columns are skipped; deleting the column or the status removes the link. The link is kept in board
+  templates and in exports and imports.
+- **Card owner:** every card has an owner, shown as an avatar with a small crown on the card and as "Owner" in the
+  card. It starts as the person who created the card, and anyone who can edit the card can hand it to another board
+  member. Roles limited to "only their own cards" now follow the owner: handing a card over gives the new owner those
+  rights and takes them from the previous one. Due reminders for unassigned cards and notifications about "my cards"
+  go to the owner, and My day's "Cards I created" option is now "Cards I own". Exports have an Owner column.
+
+### Improved
+- The Board settings button has a name for screen readers on phones, where it shows only an icon.
+- Build and release workflows use the current versions of their GitHub Actions (the old ones ran on the retired
+  Node.js 20), and Dependabot now proposes updates for actions, Rust crates and npm packages weekly.
+- The upgrade test also checks that existing cards get their creator as owner and that columns start unlinked.
+
+### Upgrading
+No configuration changes. The database gets two new columns (each column's linked status and each card's owner);
+they're added automatically when the app starts. Existing cards are owned by whoever created them.
 
 ## 0.5.0 (2026-12-07)
 

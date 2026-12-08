@@ -36,6 +36,8 @@ pub struct MList {
     pub archived: bool,
     pub color: Option<String>,
     pub wip_limit: Option<i32>,
+    /// linked status, by name (Kanb's own files)
+    pub status: Option<String>,
 }
 
 pub struct MStatus {
@@ -251,7 +253,7 @@ pub fn trello(v: &Value) -> Model {
     let mut lists: Vec<&Value> = arr(v, "lists").iter().collect();
     lists.sort_by(|a, b| num(a, "pos").total_cmp(&num(b, "pos")));
     let list_index: HashMap<&str, usize> = lists.iter().enumerate().map(|(i, l)| (s(l, "id"), i)).collect();
-    m.lists = lists.iter().take(MAX_LISTS).map(|l| MList { name: name(s(l, "name")), archived: b(l, "closed"), color: None, wip_limit: None }).collect();
+    m.lists = lists.iter().take(MAX_LISTS).map(|l| MList { name: name(s(l, "name")), archived: b(l, "closed"), color: None, wip_limit: None, status: None }).collect();
     let label_index: HashMap<&str, usize> = arr(v, "labels")
         .iter()
         .take(MAX_LABELS)
@@ -367,7 +369,7 @@ pub fn wekan(v: &Value) -> Model {
     m.lists = lists
         .iter()
         .take(MAX_LISTS)
-        .map(|l| MList { name: name(s(l, "title")), archived: b(l, "archived"), color: l.get("color").and_then(|c| c.as_str()).and_then(named), wip_limit: None })
+        .map(|l| MList { name: name(s(l, "title")), archived: b(l, "archived"), color: l.get("color").and_then(|c| c.as_str()).and_then(named), wip_limit: None, status: None })
         .collect();
     let label_index: HashMap<String, usize> = arr(v, "labels")
         .iter()
@@ -483,6 +485,7 @@ pub fn kanb(v: &Value) -> Model {
             archived: b(l, "archived"),
             color: l.get("color").and_then(|c| c.as_str()).and_then(hex),
             wip_limit: l.get("wip_limit").and_then(|x| x.as_i64()).map(|x| x as i32).filter(|x| *x > 0),
+            status: l.get("status").and_then(|x| x.as_str()).map(|x| x.trim().chars().take(100).collect::<String>()).filter(|x| !x.is_empty()),
         })
         .collect();
     m.statuses = arr(v, "statuses")
@@ -742,7 +745,7 @@ pub fn csv(rows: &[Vec<String>], map: &CsvMap, file_name: &str) -> Model {
         let list = match m.lists.iter().position(|l| l.name == col) {
             Some(i) => i,
             None if m.lists.len() < MAX_LISTS => {
-                m.lists.push(MList { name: col, archived: false, color: None, wip_limit: None });
+                m.lists.push(MList { name: col, archived: false, color: None, wip_limit: None, status: None });
                 m.lists.len() - 1
             }
             None => continue,

@@ -27,6 +27,9 @@ pub struct TList {
     pub color: Option<String>,
     #[serde(default)]
     pub wip_limit: Option<i32>,
+    /// linked status, by name
+    #[serde(default)]
+    pub status: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -101,7 +104,12 @@ fn sanitize(mut d: Data) -> AppResult<Data> {
         .into_iter()
         .filter(|l| !l.name.trim().is_empty())
         .take(50)
-        .map(|l| TList { name: trim_to(&l.name, 100), color: l.color.as_deref().and_then(clean_color), wip_limit: l.wip_limit.filter(|w| (1..=999).contains(w)) })
+        .map(|l| TList {
+            name: trim_to(&l.name, 100),
+            color: l.color.as_deref().and_then(clean_color),
+            wip_limit: l.wip_limit.filter(|w| (1..=999).contains(w)),
+            status: l.status.map(|s| trim_to(&s, 100)).filter(|s| !s.trim().is_empty()),
+        })
         .collect();
     if d.lists.is_empty() {
         return Err(AppError::BadRequest("template_needs_column"));
@@ -264,8 +272,9 @@ pub async fn from_board(State(state): State<AppState>, CurrentUser(u): CurrentUs
     board_access(&state.db, &u, board_id).await?;
     let (bname, bdesc, bcolor): (String, String, String) =
         sqlx::query_as("SELECT name, description, color FROM boards WHERE id = $1").bind(board_id).fetch_one(&state.db).await?;
-    let lists: Vec<(Uuid, String, Option<String>, Option<i32>)> = sqlx::query_as(
-        "SELECT id, name, color, wip_limit FROM lists WHERE board_id = $1 AND archived_at IS NULL ORDER BY position COLLATE \"C\"",
+    let lists: Vec<(Uuid, String, Option<String>, Option<i32>, Option<String>)> = sqlx::query_as(
+        "SELECT l.id, l.name, l.color, l.wip_limit, s.name FROM lists l LEFT JOIN board_statuses s ON s.id = l.status_id
+         WHERE l.board_id = $1 AND l.archived_at IS NULL ORDER BY l.position COLLATE \"C\"",
     )
     .bind(board_id)
     .fetch_all(&state.db)
@@ -300,7 +309,7 @@ pub async fn from_board(State(state): State<AppState>, CurrentUser(u): CurrentUs
         }
     }
     let data = sanitize(Data {
-        lists: lists.into_iter().map(|(_, name, color, wip_limit)| TList { name, color, wip_limit }).collect(),
+        lists: lists.into_iter().map(|(_, name, color, wip_limit, status)| TList { name, color, wip_limit, status }).collect(),
         statuses: statuses.into_iter().map(|(name, color, done)| TNamed { name, color, done }).collect(),
         labels: labels.into_iter().map(|(name, color)| TNamed { name, color, done: false }).collect(),
         card_templates: tpls
@@ -350,6 +359,12 @@ pub async fn apply(
     }
     let status = |n: &Option<String>| n.as_ref().and_then(|n| statuses.iter().find(|s| s.0.eq_ignore_ascii_case(n)).map(|s| s.1));
     let first_status = statuses.first().map(|s| s.1);
+    // columns linked to a status (by name)
+    for (l, id) in d.lists.iter().zip(list_ids) {
+        if let Some(s) = status(&l.status) {
+            sqlx::query("UPDATE lists SET status_id = $2 WHERE id = $1").bind(id).bind(s).execute(&mut **tx).await?;
+        }
+    }
     let mut labels: Vec<(String, Uuid)> = Vec::new();
     for l in &d.labels {
         let id = Uuid::now_v7();

@@ -44,6 +44,8 @@ pub struct CardSummary {
     pub attachment_count: i64,
     /// for "only cards they created" roles
     pub created_by: Option<Uuid>,
+    /// owner: starts as the creator, can be handed to another member; "own cards only" roles follow it
+    pub owner_id: Option<Uuid>,
     /// time tracking: the estimate, and the time logged so far (finished entries)
     pub estimate_minutes: Option<i32>,
     pub time_minutes: i64,
@@ -61,7 +63,7 @@ pub struct CardSummary {
 const DN: &str = crate::auth::DISPLAY_NAME_SQL;
 
 const SUMMARY_SELECT: &str = r#"
-SELECT c.id, c.list_id, c.number, c.title, c.position, c.priority, c.status_id, c.color, c.start_at, c.due_at, c.remind_minutes, c.updated_at, c.description, c.done_at, c.created_by,
+SELECT c.id, c.list_id, c.number, c.title, c.position, c.priority, c.status_id, c.color, c.start_at, c.due_at, c.remind_minutes, c.updated_at, c.description, c.done_at, c.created_by, c.owner_id,
   COALESCE((SELECT is_done FROM board_statuses WHERE id = c.status_id), false) AS done,
   COALESCE((SELECT array_agg(d.depends_on) FROM card_dependencies d JOIN cards x ON x.id = d.depends_on AND x.archived_at IS NULL WHERE d.card_id = c.id), '{}') AS depends_on,
   COALESCE((SELECT array_agg(label_id) FROM card_labels WHERE card_id = c.id), '{}') AS label_ids,
@@ -135,6 +137,58 @@ pub async fn sync_done(tx: &mut Transaction<'_, Postgres>, card_id: Uuid) -> App
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+/// Logs a status change by name (not id), so the history still reads right after a status is renamed or deleted.
+async fn log_status(
+    tx: &mut Transaction<'_, Postgres>,
+    card_id: Uuid,
+    board_id: Uuid,
+    actor: Uuid,
+    from: Option<Uuid>,
+    to: Option<Uuid>,
+    extra: Value,
+) -> AppResult<()> {
+    let names: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, name FROM board_statuses WHERE board_id = $1").bind(board_id).fetch_all(&mut **tx).await?;
+    let name = |x: Option<Uuid>| x.and_then(|x| names.iter().find(|n| n.0 == x).map(|n| n.1.clone()));
+    let mut data = json!({ "from": name(from), "to": name(to) });
+    if let (Some(d), Some(e)) = (data.as_object_mut(), extra.as_object()) {
+        d.extend(e.clone());
+    }
+    log_event(tx, card_id, board_id, actor, "status", data).await
+}
+
+/// A card given a status that a column is linked to moves to the end of that column (the first such active column),
+/// unless it's already in one of them. Columns that are archived or deleted don't count.
+async fn move_to_linked_column(tx: &mut Transaction<'_, Postgres>, card_id: Uuid, board_id: Uuid, actor: Uuid, status: Uuid) -> AppResult<()> {
+    let (current,): (Uuid,) = sqlx::query_as("SELECT list_id FROM cards WHERE id = $1").bind(card_id).fetch_one(&mut **tx).await?;
+    let linked: Vec<(Uuid, String)> = sqlx::query_as(
+        r#"SELECT id, name FROM lists WHERE board_id = $1 AND status_id = $2 AND archived_at IS NULL ORDER BY position COLLATE "C""#,
+    )
+    .bind(board_id)
+    .bind(status)
+    .fetch_all(&mut **tx)
+    .await?;
+    let Some((target, to_name)) = linked.first().cloned() else { return Ok(()) };
+    if linked.iter().any(|l| l.0 == current) {
+        return Ok(());
+    }
+    sqlx::query("SELECT 1 FROM lists WHERE id = $1 FOR UPDATE").bind(target).execute(&mut **tx).await?;
+    let keys: Vec<(String,)> =
+        sqlx::query_as(r#"SELECT position FROM cards WHERE list_id = $1 AND archived_at IS NULL ORDER BY position COLLATE "C""#)
+            .bind(target)
+            .fetch_all(&mut **tx)
+            .await?;
+    let keys: Vec<String> = keys.into_iter().map(|k| k.0).collect();
+    let pos = position_at(&keys, keys.len());
+    sqlx::query("UPDATE cards SET list_id = $2, position = $3, updated_at = now() WHERE id = $1")
+        .bind(card_id)
+        .bind(target)
+        .bind(pos)
+        .execute(&mut **tx)
+        .await?;
+    let (from_name,): (String,) = sqlx::query_as("SELECT name FROM lists WHERE id = $1").bind(current).fetch_one(&mut **tx).await?;
+    log_event(tx, card_id, board_id, actor, "moved", json!({ "from": from_name, "to": to_name, "by_status": true })).await
 }
 
 pub async fn log_event(
@@ -241,7 +295,8 @@ pub async fn insert_card(
     sqlx::query(
         "INSERT INTO cards (id, board_id, list_id, number, title, description, position, created_by, due_at, priority, status_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-                 COALESCE($11, (SELECT id FROM board_statuses WHERE board_id = $2 ORDER BY position, name LIMIT 1)))",
+                 COALESCE((SELECT status_id FROM lists WHERE id = $3), $11,
+                          (SELECT id FROM board_statuses WHERE board_id = $2 ORDER BY position, name LIMIT 1)))",
     )
     .bind(id)
     .bind(board_id)
@@ -315,6 +370,7 @@ pub struct Card {
     created_by: Option<Uuid>,
     #[sqlx(default)]
     created_by_name: Option<String>,
+    owner_id: Option<Uuid>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     label_ids: Vec<Uuid>,
@@ -352,7 +408,7 @@ pub async fn get_card(
     board_access(&state.db, &u, board_id).await?;
     let card: Card = sqlx::query_as(sqlf!(
         "SELECT c.id, c.board_id, c.list_id, c.number, c.title, c.description, c.priority, c.status_id, c.color, c.start_at, c.due_at, c.remind_minutes, c.done_at,
-                c.created_by, (SELECT {DN} FROM users u WHERE u.id = c.created_by) AS created_by_name, c.created_at, c.updated_at,
+                c.created_by, (SELECT {DN} FROM users u WHERE u.id = c.created_by) AS created_by_name, c.owner_id, c.created_at, c.updated_at,
                 COALESCE((SELECT array_agg(label_id) FROM card_labels WHERE card_id = c.id), '{{}}') AS label_ids,
                 COALESCE((SELECT array_agg(user_id) FROM card_assignees WHERE card_id = c.id), '{{}}') AS assignee_ids
          FROM cards c WHERE c.id = $1"
@@ -423,6 +479,8 @@ pub struct UpdateCard {
     /// time tracking: null = no estimate
     #[serde(default, deserialize_with = "double_option")]
     estimate_minutes: Option<Option<i32>>,
+    /// hand the card to another board member (never empty)
+    owner_id: Option<Uuid>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -434,6 +492,7 @@ struct CardRow {
     color: Option<String>,
     due_at: Option<DateTime<Utc>>,
     start_at: Option<DateTime<Utc>>,
+    owner_id: Option<Uuid>,
 }
 
 pub async fn update_card(
@@ -446,7 +505,7 @@ pub async fn update_card(
     let (board_id, creator) = perms::card_owner(&state.db, id).await?;
     // each kind of change has its own permission
     let access = board_access(&state.db, &u, board_id).await?;
-    if r.title.is_some() || r.description.is_some() || r.priority.is_some() || r.color.is_some() || r.estimate_minutes.is_some() {
+    if r.title.is_some() || r.description.is_some() || r.priority.is_some() || r.color.is_some() || r.estimate_minutes.is_some() || r.owner_id.is_some() {
         access.require_on(perms::CARDS_EDIT, creator)?;
     }
     if r.estimate_minutes.flatten().is_some_and(|m| !(0..=1_000_000).contains(&m)) {
@@ -477,10 +536,20 @@ pub async fn update_card(
             return Err(AppError::BadRequest("invalid_status"));
         }
     }
+    if let Some(o) = r.owner_id {
+        let member: Option<(Uuid,)> = sqlx::query_as("SELECT user_id FROM board_members WHERE board_id = $1 AND user_id = $2")
+            .bind(board_id)
+            .bind(o)
+            .fetch_optional(&state.db)
+            .await?;
+        if member.is_none() {
+            return Err(AppError::BadRequest("invalid_owner"));
+        }
+    }
     let r_description = r.description.clone(); // kept for @mention notifications after the update
     let mut tx = state.db.begin().await?;
     let old: CardRow =
-        sqlx::query_as("SELECT title, description, priority, status_id, color, due_at, start_at FROM cards WHERE id = $1 FOR UPDATE")
+        sqlx::query_as("SELECT title, description, priority, status_id, color, due_at, start_at, owner_id FROM cards WHERE id = $1 FOR UPDATE")
             .bind(id)
             .fetch_one(&mut *tx)
             .await?;
@@ -515,13 +584,7 @@ pub async fn update_card(
     if let Some(s) = r.status_id
         && s != old.status_id
     {
-        // log names (not ids) so the history still reads right after a status is renamed or deleted
-        let names: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, name FROM board_statuses WHERE board_id = $1")
-            .bind(board_id)
-            .fetch_all(&mut *tx)
-            .await?;
-        let name = |x: Option<Uuid>| x.and_then(|x| names.iter().find(|n| n.0 == x).map(|n| n.1.clone()));
-        log_event(&mut tx, id, board_id, u.id, "status", json!({ "from": name(old.status_id), "to": name(s) })).await?;
+        log_status(&mut tx, id, board_id, u.id, old.status_id, s, json!({})).await?;
     }
     if let Some(c) = &r.color
         && *c != old.color
@@ -537,6 +600,18 @@ pub async fn update_card(
         && *d != old.start_at
     {
         log_event(&mut tx, id, board_id, u.id, "start", json!({ "from": old.start_at, "to": d })).await?;
+    }
+    if let Some(o) = r.owner_id
+        && Some(o) != old.owner_id
+    {
+        let (from, to): (Option<String>, Option<String>) = sqlx::query_as(sqlf!(
+            "SELECT (SELECT {DN} FROM users u WHERE u.id = $1), (SELECT {DN} FROM users u WHERE u.id = $2)"
+        ))
+        .bind(old.owner_id)
+        .bind(o)
+        .fetch_one(&mut *tx)
+        .await?;
+        log_event(&mut tx, id, board_id, u.id, "owner", json!({ "from": from, "to": to })).await?;
     }
     // a card can't start after it's due
     let (start, due) = (r.start_at.unwrap_or(old.start_at), r.due_at.unwrap_or(old.due_at));
@@ -554,6 +629,7 @@ pub async fn update_card(
             start_at = CASE WHEN $11 THEN $12 ELSE start_at END,
             remind_minutes = CASE WHEN $13 THEN $14 ELSE remind_minutes END,
             estimate_minutes = CASE WHEN $15 THEN $16 ELSE estimate_minutes END,
+            owner_id = COALESCE($17, owner_id),
             done_at = CASE WHEN NOT $10 THEN done_at
                            WHEN EXISTS (SELECT 1 FROM board_statuses s WHERE s.id = $5 AND s.is_done) THEN COALESCE(done_at, now())
                            ELSE NULL END,
@@ -576,8 +652,14 @@ pub async fn update_card(
     .bind(r.remind_minutes.flatten())
     .bind(r.estimate_minutes.is_some())
     .bind(r.estimate_minutes.flatten())
+    .bind(r.owner_id)
     .execute(&mut *tx)
     .await?;
+    if let Some(Some(s)) = r.status_id
+        && Some(s) != old.status_id
+    {
+        move_to_linked_column(&mut tx, id, board_id, u.id, s).await?;
+    }
     tx.commit().await?;
     touch_board(&state, board_id).await?;
     state.hub.notify(board_id, "card", Some(id), u.id);
@@ -615,7 +697,7 @@ pub async fn move_card(
     let mut tx = state.db.begin().await?;
     // serialize inserts into the same list so two concurrent drops can't get the same position key
     sqlx::query("SELECT 1 FROM lists WHERE id = $1 FOR UPDATE").bind(r.list_id).execute(&mut *tx).await?;
-    let (from_list,): (Uuid,) = sqlx::query_as("SELECT list_id FROM cards WHERE id = $1 FOR UPDATE")
+    let (from_list, old_status): (Uuid, Option<Uuid>) = sqlx::query_as("SELECT list_id, status_id FROM cards WHERE id = $1 FOR UPDATE")
         .bind(id)
         .fetch_one(&mut *tx)
         .await?;
@@ -640,6 +722,15 @@ pub async fn move_card(
             .await?;
         let name = |l: Uuid| names.iter().find(|n| n.0 == l).map(|n| n.1.clone()).unwrap_or_default();
         log_event(&mut tx, id, board_id, u.id, "moved", json!({ "from": name(from_list), "to": name(r.list_id) })).await?;
+        // a column linked to a status gives the card that status
+        let (link,): (Option<Uuid>,) = sqlx::query_as("SELECT status_id FROM lists WHERE id = $1").bind(r.list_id).fetch_one(&mut *tx).await?;
+        if let Some(s) = link
+            && old_status != Some(s)
+        {
+            sqlx::query("UPDATE cards SET status_id = $2 WHERE id = $1").bind(id).bind(s).execute(&mut *tx).await?;
+            sync_done(&mut tx, id).await?;
+            log_status(&mut tx, id, board_id, u.id, old_status, Some(s), json!({ "by_column": true })).await?;
+        }
     }
     tx.commit().await?;
     touch_board(&state, board_id).await?;
@@ -860,12 +951,12 @@ pub async fn create_comment(
     let data = json!({ "snippet": crate::notify::snippet(&r.body), "where": "comment" });
     crate::board_contacts::comment(&state, board_id, card_id, u.id, crate::notify::snippet(&r.body));
     crate::notify::send(&state, &mentioned, "mentioned", board_id, Some(card_id), Some(u.id), data.clone()).await;
-    // assignees, whoever created the card and its watchers, while they're on the board (people already @mentioned
+    // assignees, the card's owner and its watchers, while they're on the board (people already @mentioned
     // get just the mention)
     let watchers: Vec<(Uuid,)> = sqlx::query_as(
         "SELECT x.uid FROM (
              SELECT user_id AS uid FROM card_assignees WHERE card_id = $1
-             UNION SELECT created_by FROM cards WHERE id = $1 AND created_by IS NOT NULL
+             UNION SELECT owner_id FROM cards WHERE id = $1 AND owner_id IS NOT NULL
              UNION SELECT user_id FROM card_watchers WHERE card_id = $1
          ) x
          WHERE x.uid IN (SELECT user_id FROM board_members WHERE board_id = $2) OR x.uid IN (SELECT id FROM users WHERE is_super_admin)",
@@ -991,7 +1082,7 @@ pub async fn calendar(
         "SELECT c.id, c.board_id, b.name AS board_name, b.color AS board_color, l.name AS list_name, c.number, c.title,
                 c.due_at, c.priority, s.name AS status_name, s.color AS status_color,
                 COALESCE((SELECT array_agg(user_id) FROM card_assignees WHERE card_id = c.id), '{{}}') AS assignee_ids,
-                ($1 OR COALESCE(r.is_owner OR ('cards.due' = ANY(r.permissions) AND (NOT r.own_cards_only OR c.created_by = $2)), false)) AS can_edit,
+                ($1 OR COALESCE(r.is_owner OR ('cards.due' = ANY(r.permissions) AND (NOT r.own_cards_only OR c.owner_id = $2)), false)) AS can_edit,
                 COALESCE(s.is_done, false) AS done, c.start_at, c.description,
                 COALESCE((SELECT array_agg({DN} ORDER BY u.display_name) FROM card_assignees a JOIN users u ON u.id = a.user_id WHERE a.card_id = c.id), '{{}}') AS assignee_names,
                 COALESCE((SELECT json_agg(json_build_object('name', x.name, 'color', x.color) ORDER BY x.name) FROM card_labels cl JOIN labels x ON x.id = cl.label_id WHERE cl.card_id = c.id), '[]'::json) AS labels
@@ -1094,6 +1185,7 @@ pub struct ArchivedCard {
     archived_at: DateTime<Utc>,
     archived_by: Option<String>,
     created_by: Option<Uuid>,
+    owner_id: Option<Uuid>,
 }
 
 pub async fn archived_cards(
@@ -1103,7 +1195,7 @@ pub async fn archived_cards(
 ) -> AppResult<Json<Vec<ArchivedCard>>> {
     board_access(&state.db, &u, board_id).await?;
     let rows: Vec<ArchivedCard> = sqlx::query_as(sqlf!(
-        "SELECT c.id, c.number, c.title, l.name AS list_name, c.archived_at, c.created_by,
+        "SELECT c.id, c.number, c.title, l.name AS list_name, c.archived_at, c.created_by, c.owner_id,
                 (SELECT {DN} FROM card_events e JOIN users u ON u.id = e.actor_id
                  WHERE e.card_id = c.id AND e.kind = 'archived' ORDER BY e.id DESC LIMIT 1) AS archived_by
          FROM cards c JOIN lists l ON l.id = c.list_id
@@ -1353,6 +1445,7 @@ pub async fn bulk(
                     start_at: c.start_at,
                     remind_minutes: c.remind_minutes,
                     estimate_minutes: c.estimate_minutes,
+                    owner_id: None,
                 };
                 update_card(st(), cu(), Path(*id), Json(one)).await.map(|_| ())
             }
