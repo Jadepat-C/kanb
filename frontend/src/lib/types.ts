@@ -120,8 +120,8 @@ export interface List {
   color: string | null
   folded: boolean
   wip_limit: number | null
-  /** linked status: cards moved here get it, cards given it move here */
-  status_id: string | null
+  /** linked statuses: a card moved here gets one (asked when several), a card given one moves here */
+  status_ids: string[]
 }
 
 export interface Status {

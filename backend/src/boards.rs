@@ -256,9 +256,13 @@ pub struct List {
     pub color: Option<String>,
     pub folded: bool,
     pub wip_limit: Option<i32>,
-    /// linked status: cards moved here get it, cards given it move here
-    pub status_id: Option<Uuid>,
+    /// linked statuses: a card moved here gets one of them (asked when there are several), a card given one moves here
+    pub status_ids: Vec<Uuid>,
 }
+
+/// `status_ids` of a row of `lists` (no alias), in the board's status order.
+pub const LIST_STATUS_IDS: &str = "COALESCE((SELECT array_agg(ls.status_id ORDER BY s.position, s.name) FROM list_statuses ls
+    JOIN board_statuses s ON s.id = ls.status_id WHERE ls.list_id = lists.id), '{}') AS status_ids";
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Label {
@@ -338,10 +342,10 @@ pub async fn get_board(
             .bind(id)
             .fetch_one(db)
             .await?;
-    let lists: Vec<List> = sqlx::query_as(
-        r#"SELECT id, name, position, color, folded, wip_limit, status_id FROM lists WHERE board_id = $1 AND archived_at IS NULL
-           ORDER BY position COLLATE "C""#,
-    )
+    let lists: Vec<List> = sqlx::query_as(sqlf!(
+        r#"SELECT id, name, position, color, folded, wip_limit, {LIST_STATUS_IDS} FROM lists WHERE board_id = $1 AND archived_at IS NULL
+           ORDER BY position COLLATE "C""#
+    ))
     .bind(id)
     .fetch_all(db)
     .await?;
@@ -519,7 +523,7 @@ pub async fn create_list(
     let pos = position::between(last.as_ref().map(|l| l.0.as_str()), None);
     let list: List = sqlx::query_as(
         "INSERT INTO lists (id, board_id, name, position) VALUES ($1,$2,$3,$4)
-         RETURNING id, name, position, color, folded, wip_limit, status_id",
+         RETURNING id, name, position, color, folded, wip_limit, '{}'::uuid[] AS status_ids",
     )
     .bind(Uuid::now_v7())
     .bind(board_id)
@@ -540,7 +544,9 @@ pub struct UpdateList {
     color: Option<Option<String>>,
     #[serde(default, deserialize_with = "double_option")]
     wip_limit: Option<Option<i32>>,
-    /// link the column to a status (null: no link)
+    /// the column's linked statuses (replaces the whole set; [] unlinks)
+    status_ids: Option<Vec<Uuid>>,
+    /// 0.5.1's single link: an id stands for [id], null for []
     #[serde(default, deserialize_with = "double_option")]
     status_id: Option<Option<Uuid>>,
     /// New index among the board's lists (0-based).
@@ -556,10 +562,22 @@ pub async fn update_list(
     check_color(r.color.as_ref().and_then(|c| c.as_deref()))?;
     let board_id = board_of_list(&state.db, id).await?;
     board_access(&state.db, &u, board_id).await?.require(perms::LISTS_EDIT)?;
-    if let Some(Some(sid)) = r.status_id {
-        let ok: Option<(Uuid,)> =
-            sqlx::query_as("SELECT id FROM board_statuses WHERE id = $1 AND board_id = $2").bind(sid).bind(board_id).fetch_optional(&state.db).await?;
-        if ok.is_none() {
+    let links: Option<Vec<Uuid>> = match (r.status_ids, r.status_id) {
+        (Some(mut ids), _) => {
+            ids.sort();
+            ids.dedup();
+            Some(ids)
+        }
+        (None, Some(one)) => Some(one.into_iter().collect()),
+        (None, None) => None,
+    };
+    if let Some(ids) = &links {
+        let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM board_statuses WHERE id = ANY($1) AND board_id = $2")
+            .bind(ids)
+            .bind(board_id)
+            .fetch_one(&state.db)
+            .await?;
+        if n != ids.len() as i64 {
             return Err(AppError::BadRequest("invalid_status"));
         }
     }
@@ -578,13 +596,12 @@ pub async fn update_list(
         }
         None => None,
     };
-    let list: List = sqlx::query_as(
+    sqlx::query(
         "UPDATE lists SET name = COALESCE($2, name), folded = COALESCE($3, folded),
             color = CASE WHEN $4 THEN $5 ELSE color END,
             wip_limit = CASE WHEN $6 THEN $7 ELSE wip_limit END,
-            position = COALESCE($8, position),
-            status_id = CASE WHEN $9 THEN $10 ELSE status_id END
-         WHERE id = $1 RETURNING id, name, position, color, folded, wip_limit, status_id",
+            position = COALESCE($8, position)
+         WHERE id = $1",
     )
     .bind(id)
     .bind(r.name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
@@ -594,10 +611,16 @@ pub async fn update_list(
     .bind(r.wip_limit.is_some())
     .bind(r.wip_limit.flatten())
     .bind(new_pos)
-    .bind(r.status_id.is_some())
-    .bind(r.status_id.flatten())
-    .fetch_one(&mut *tx)
+    .execute(&mut *tx)
     .await?;
+    if let Some(ids) = &links {
+        sqlx::query("DELETE FROM list_statuses WHERE list_id = $1").bind(id).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO list_statuses (list_id, status_id) SELECT $1, unnest($2::uuid[])").bind(id).bind(ids).execute(&mut *tx).await?;
+    }
+    let list: List = sqlx::query_as(sqlf!("SELECT id, name, position, color, folded, wip_limit, {LIST_STATUS_IDS} FROM lists WHERE id = $1"))
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
     tx.commit().await?;
     state.hub.notify(board_id, "list", None, u.id);
     Ok(Json(list))

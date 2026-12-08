@@ -1,3 +1,4 @@
+import { pickColumnForStatus, pickStatusForMove } from '../lib/statusLinks'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import {
@@ -691,7 +692,11 @@ function Sidebar({
     qc.invalidateQueries({ queryKey: ['board', data.board.id] })
   }
   const move = useMutation({
-    mutationFn: (list_id: string) => api.post(`/cards/${cardId}/move`, { list_id, index: 1e9 }),
+    mutationFn: async (list_id: string) => {
+      // a column with several linked statuses asks which one (closing the popup leaves the card where it is)
+      const pick = await pickStatusForMove(data, list_id, [card.status_id])
+      if (pick) await api.post(`/cards/${cardId}/move`, { list_id, index: 1e9, ...pick })
+    },
     onSuccess: refresh,
     onError: toastError,
   })
@@ -749,7 +754,12 @@ function Sidebar({
             <button
               key={s.id}
               disabled={!canStatus}
-              onClick={() => patch({ status_id: card.status_id === s.id ? null : s.id })}
+              onClick={async () => {
+                if (card.status_id === s.id) return patch({ status_id: null })
+                // a status on several columns asks which one to move to (closing the popup changes nothing)
+                const pick = await pickColumnForStatus(data, s.id, [card.list_id])
+                if (pick) patch({ status_id: s.id, ...pick })
+              }}
               className={clsx(
                 'flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs enabled:cursor-pointer',
                 card.status_id === s.id ? 'font-semibold' : 'border-line text-muted enabled:hover:bg-black/5 dark:enabled:hover:bg-white/5',

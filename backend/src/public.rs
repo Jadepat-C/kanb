@@ -175,10 +175,11 @@ pub async fn board(State(state): State<AppState>, Path(token): Path<String>) -> 
     let b = shared(&state, &token).await?;
     let db = &state.db;
     let board: BoardInfo = sqlx::query_as("SELECT name, description, color FROM boards WHERE id = $1").bind(b.id).fetch_one(db).await?;
-    let lists: Vec<List> = sqlx::query_as(
-        r#"SELECT id, name, position, color, folded, wip_limit, status_id FROM lists WHERE board_id = $1 AND archived_at IS NULL
+    let lists: Vec<List> = sqlx::query_as(sqlf!(
+        r#"SELECT id, name, position, color, folded, wip_limit, {} FROM lists WHERE board_id = $1 AND archived_at IS NULL
            ORDER BY position COLLATE "C""#,
-    )
+        crate::boards::LIST_STATUS_IDS
+    ))
     .bind(b.id)
     .fetch_all(db)
     .await?;

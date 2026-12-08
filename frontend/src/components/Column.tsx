@@ -388,11 +388,19 @@ export function ColumnMenuItems({
           </MItem>
           {b.data!.statuses.length > 0 && (
             <MSub M={M} icon={<CircleDot size={14} />} label={t('columnStatus.menu')}>
-              <MItem M={M} checked={!list.status_id} onSelect={() => update.mutate({ status_id: null })}>
+              <MItem M={M} checked={!list.status_ids.length} onSelect={() => update.mutate({ status_ids: [] })}>
                 {t('columnStatus.none')}
               </MItem>
               {b.data!.statuses.map((st) => (
-                <MItem key={st.id} M={M} checked={list.status_id === st.id} onSelect={() => update.mutate({ status_id: st.id })}>
+                <MItem
+                  key={st.id}
+                  M={M}
+                  checked={list.status_ids.includes(st.id)}
+                  keepOpen
+                  onSelect={() =>
+                    update.mutate({ status_ids: list.status_ids.includes(st.id) ? list.status_ids.filter((x) => x !== st.id) : [...list.status_ids, st.id] })
+                  }
+                >
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: st.color }} /> {st.name}
                 </MItem>
               ))}
@@ -492,18 +500,17 @@ export function QuickAdd({
   )
 }
 
-/** A dot after a column's name when it's linked to a status (hover: which one). */
+/** Dots after a column's name, one per linked status (hover: which ones). */
 export function LinkedStatusDot({ list, b }: { list: List; b: BoardHelpers }) {
   const { t } = useTranslation()
-  const st = list.status_id ? b.data?.statuses.find((s) => s.id === list.status_id) : undefined
-  if (!st) return null
+  const sts = (b.data?.statuses ?? []).filter((s) => list.status_ids.includes(s.id))
+  if (!sts.length) return null
+  const name = t('columnStatus.dot', { status: sts.map((s) => s.name).join(', ') })
   return (
-    <span
-      className="h-2 w-2 shrink-0 rounded-full ring-2 ring-[var(--surface)]"
-      style={{ background: st.color }}
-      title={t('columnStatus.dot', { status: st.name })}
-      aria-label={t('columnStatus.dot', { status: st.name })}
-      role="img"
-    />
+    <span className="flex shrink-0 -space-x-0.5" title={name} aria-label={name} role="img">
+      {sts.slice(0, 5).map((s) => (
+        <span key={s.id} className="h-2 w-2 rounded-full ring-1 ring-[var(--column)]" style={{ background: s.color }} />
+      ))}
+    </span>
   )
 }

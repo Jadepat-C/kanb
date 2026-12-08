@@ -136,7 +136,7 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 | Method | Path | Needs | What it does |
 |---|---|---|---|
 | POST | `/boards/{id}/lists` | lists.create | new column: `{name}` |
-| PATCH | `/lists/{id}` | lists.edit | `{name?, color?, wip_limit?, folded?, index?, status_id?}`; `status_id` links the column to a status (null: unlinked): a card moved into the column gets the status, a card given the status (`PATCH /cards/{id}`) moves to the first active linked column, and a card created in it starts with it |
+| PATCH | `/lists/{id}` | lists.edit | `{name?, color?, wip_limit?, folded?, index?, status_ids?}`; `status_ids` sets the column's linked statuses (`[]` unlinks; 0.5.1's single `status_id` is still accepted). A card moved into the column gets one of them (the one given with the move, otherwise the first) unless it already has one; a card given one of them (`PATCH /cards/{id}`) moves to a linked column; a card created in it starts with the first. Lists carry `status_ids` |
 | DELETE | `/lists/{id}` | lists.delete (+ cards.delete when it has cards) | delete a column |
 | POST | `/lists/{id}/archive`, `/lists/{id}/restore` | lists.archive | archive or restore a column |
 | GET | `/boards/{id}/archived-lists` | member | archived columns |
@@ -156,8 +156,8 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 |---|---|---|---|
 | POST | `/lists/{id}/cards` | cards.create | `{title, description?, at?: "top"|"bottom", due_at?, template_id?}` |
 | GET | `/cards/{id}` | member | the card, its attachments, and whether you watch it |
-| PATCH | `/cards/{id}` | cards.edit / cards.status / cards.due | `{title?, description?, priority?, color?, status_id?, start_at?, due_at?, remind_minutes?, estimate_minutes?, owner_id?}`; `owner_id` (cards.edit) hands the card to another board member (not null). Cards carry `owner_id`: it starts as the creator, and "own cards only" roles are limited to cards they own |
-| POST | `/cards/{id}/move` | cards.move | `{list_id, index}` |
+| PATCH | `/cards/{id}` | cards.edit / cards.status / cards.due | `{title?, description?, priority?, color?, status_id?, start_at?, due_at?, remind_minutes?, estimate_minutes?, owner_id?}`; `owner_id` (cards.edit) hands the card to another board member (not null). Cards carry `owner_id`: it starts as the creator, and "own cards only" roles are limited to cards they own; with `status_id`, `list_id` picks the column to move to when that status is linked to several (default: the first active one; a card already in one stays) |
+| POST | `/cards/{id}/move` | cards.move | `{list_id, index, status_id?}`; `status_id` picks the status when the column is linked to several |
 | PUT | `/cards/{id}/labels` | cards.labels | the card's labels: `{ids}` |
 | PUT | `/cards/{id}/assignees` | cards.assign | the card's assignees: `{ids}` (board members only) |
 | PUT | `/cards/{id}/dependencies` | cards.dependencies | cards this one waits for: `{ids}` |
@@ -168,7 +168,7 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 | DELETE | `/cards/{id}/permanent` | cards.delete | delete for good |
 | GET | `/boards/{id}/archived-cards` | member | archived cards |
 | GET | `/cards/{id}/timeline` | member | comments and history, newest first |
-| POST | `/boards/{id}/cards/bulk` | per card, as below | one change to many cards (at most 500): `{card_ids, action, …}` |
+| POST | `/boards/{id}/cards/bulk` | per card, as below | one change to many cards (at most 500): `{card_ids, action, …}`; a move takes `status_id?` and an update's `changes` take `list_id?`, as for one card |
 | PUT | `/cards/{id}/calendar` | member | put the card in your calendar feed or take it out: `{on: true|false}` |
 | POST | `/cards/{id}/save-template` | cards.create | save the card as a card template: `{name}` |
 

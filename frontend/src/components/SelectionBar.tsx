@@ -1,4 +1,5 @@
 /** The bar at the bottom of the board while cards are selected: change them all at once. */
+import { pickColumnForStatus, pickStatusForMove } from '../lib/statusLinks'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArrowRightLeft, CalendarClock, CircleDot, Eye, EyeOff, MoreHorizontal, Star, Tag, UserCheck, X } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -40,7 +41,8 @@ export function SelectionBar({ b, boardId }: { b: BoardHelpers; boardId: string 
   const { data: me } = useMe()
   const sel = useSelection()
   // only cards still on the board (someone may have archived one meanwhile)
-  const ids = (b.data?.cards ?? []).filter((c) => sel.has(c.id)).map((c) => c.id)
+  const chosen = (b.data?.cards ?? []).filter((c) => sel.has(c.id))
+  const ids = chosen.map((c) => c.id)
   const run = useMutation({
     mutationFn: (body: Bulk) => api.post<{ done: number; failed: { id: string; error: string }[] }>(`/boards/${boardId}/cards/bulk`, { card_ids: ids, ...body }),
     onSuccess: (r, body) => {
@@ -73,7 +75,14 @@ export function SelectionBar({ b, boardId }: { b: BoardHelpers; boardId: string 
         <BarMenu icon={<ArrowRightLeft size={15} />} label={t('menu.moveTo')}>
           <MenuLabel>{t('menu.moveTo')}</MenuLabel>
           {d.lists.map((l) => (
-            <MenuItem key={l.id} onSelect={() => go({ action: 'move', list_id: l.id, at: 'bottom' })}>
+            <MenuItem
+              key={l.id}
+              onSelect={async () => {
+                // a column with several linked statuses asks once which one, for the cards that don't have one of them
+                const pick = await pickStatusForMove(d, l.id, chosen.filter((c) => c.list_id !== l.id).map((c) => c.status_id))
+                if (pick) go({ action: 'move', list_id: l.id, at: 'bottom', ...pick })
+              }}
+            >
               {l.name}
             </MenuItem>
           ))}
@@ -82,7 +91,14 @@ export function SelectionBar({ b, boardId }: { b: BoardHelpers; boardId: string 
       {b.can('cards.status') && d.statuses.length > 0 && (
         <BarMenu icon={<CircleDot size={15} />} label={t('card.status')}>
           {d.statuses.map((s) => (
-            <MenuItem key={s.id} onSelect={() => update({ status_id: s.id })}>
+            <MenuItem
+              key={s.id}
+              onSelect={async () => {
+                // a status on several columns asks once which one to move the cards to
+                const pick = await pickColumnForStatus(d, s.id, chosen.map((c) => c.list_id))
+                if (pick) update({ status_id: s.id, ...pick })
+              }}
+            >
               <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
               {s.name}
             </MenuItem>

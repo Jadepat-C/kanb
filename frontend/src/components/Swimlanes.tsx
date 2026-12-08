@@ -10,6 +10,7 @@
  * A card added in a lane gets that lane's value: its assignee, label, priority or status. In a department lane it is
  * assigned to someone from that department (me if I'm in it, otherwise whoever is picked under the title box).
  */
+import { columnStatuses, pickStatusForMove, statusColumns } from '../lib/statusLinks'
 import {
   closestCorners,
   DndContext,
@@ -212,7 +213,17 @@ export function Swimlanes({
   }
 
   /** The field change for moving `c` from lane `from` to lane `to`; null when nothing changes. */
-  const laneChange = (c: CardSummary, from: string, to: string): { perm: string; run: () => Promise<unknown> } | 'refused' | null => {
+  /** status lanes on a board with column links: a cell whose column can't hold the lane's status (a card dropped or
+   *  added there would end up in another column or with another status) */
+  const linkClash = (lane: string, list: string) => {
+    const d = b.data
+    if (by !== 'status' || !d) return false
+    const held = columnStatuses(d, list)
+    if (lane === 'none') return held.length > 0
+    const cols = statusColumns(d, lane)
+    return (held.length > 0 && !held.includes(lane)) || (cols.length > 0 && !cols.some((c) => c.id === list))
+  }
+  const laneChange = (c: CardSummary, from: string, to: string, list: string): { perm: string; run: () => Promise<unknown> } | 'refused' | null => {
     if (from === to) return null
     const swap = (ids: string[]) => {
       const next = ids.filter((x) => x !== from)
@@ -226,7 +237,11 @@ export function Swimlanes({
       case 'priority':
         return { perm: 'cards.edit', run: () => api.patch(`/cards/${c.id}`, { priority: Number(to) }) }
       case 'status':
-        return { perm: 'cards.status', run: () => api.patch(`/cards/${c.id}`, { status_id: to === 'none' ? null : to }) }
+        return {
+          perm: 'cards.status',
+          // the cell's column, when the status is linked to several (linkClash keeps out the others)
+          run: () => api.patch(`/cards/${c.id}`, to === 'none' ? { status_id: null } : { status_id: to, ...(b.data && statusColumns(b.data, to).length > 1 ? { list_id: list } : {}) }),
+        }
       case 'department':
         return 'refused'
     }
@@ -264,7 +279,12 @@ export function Swimlanes({
     else index = filtering || lane !== fromLane ? fullOrder.length : 0
     const moved = card.list_id !== list || (full[list] ?? []).indexOf(activeId) !== index
 
-    const change = laneChange(card, fromLane, lane)
+    if (linkClash(lane, list)) {
+      const st = b.data?.statuses.find((x) => x.id === lane)?.name ?? t('filter.noStatus')
+      toast(t('columnStatus.clash', { column: lists.find((l) => l.id === list)?.name ?? '', status: st }), 'error')
+      return setOverride(null)
+    }
+    const change = laneChange(card, fromLane, lane, list)
     if (change === 'refused') {
       toast(t('lanes.cantChangeDepartment'), 'error')
       return setOverride(null)
@@ -274,10 +294,13 @@ export function Swimlanes({
       return setOverride(null)
     }
     if (!change && !moved) return setOverride(null)
+    // other lanes: a column with several linked statuses asks which one (closing the popup puts the card back)
+    const pick = by !== 'status' && card.list_id !== list && b.data ? await pickStatusForMove(b.data, list, [card.status_id]) : {}
+    if (!pick) return setOverride(null)
     try {
       // the field first, then the place: if the field can't change, the card doesn't half-move
       if (change) await change.run()
-      if (moved) await api.post(`/cards/${activeId}/move`, { list_id: list, index })
+      if (moved) await api.post(`/cards/${activeId}/move`, { list_id: list, index, ...pick })
     } catch (err) {
       toastError(err)
     } finally {
@@ -315,7 +338,7 @@ export function Swimlanes({
   }
   /** may add a card that lands in this lane: a new card is my own, so the plain permission is enough */
   const canAddIn = (lane: string, list: string) => {
-    if (!b.canCreateIn(list)) return false
+    if (!b.canCreateIn(list) || linkClash(lane, list)) return false
     const perm = lanePerm(lane)
     if (perm && !b.can(perm)) return false
     return by !== 'department' || lane === 'none' || deptMembers(lane).length > 0

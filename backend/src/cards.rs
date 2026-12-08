@@ -158,21 +158,33 @@ async fn log_status(
     log_event(tx, card_id, board_id, actor, "status", data).await
 }
 
-/// A card given a status that a column is linked to moves to the end of that column (the first such active column),
-/// unless it's already in one of them. Columns that are archived or deleted don't count.
-async fn move_to_linked_column(tx: &mut Transaction<'_, Postgres>, card_id: Uuid, board_id: Uuid, actor: Uuid, status: Uuid) -> AppResult<()> {
+/// A card given a status that columns are linked to moves to the end of one of them: `choice` when given (the person
+/// picked it), otherwise the first by position. A card already in one of them stays. Archived and deleted columns
+/// don't count; with no linked column nothing moves.
+async fn move_to_linked_column(
+    tx: &mut Transaction<'_, Postgres>,
+    card_id: Uuid,
+    board_id: Uuid,
+    actor: Uuid,
+    status: Uuid,
+    choice: Option<Uuid>,
+) -> AppResult<()> {
     let (current,): (Uuid,) = sqlx::query_as("SELECT list_id FROM cards WHERE id = $1").bind(card_id).fetch_one(&mut **tx).await?;
     let linked: Vec<(Uuid, String)> = sqlx::query_as(
-        r#"SELECT id, name FROM lists WHERE board_id = $1 AND status_id = $2 AND archived_at IS NULL ORDER BY position COLLATE "C""#,
+        r#"SELECT l.id, l.name FROM lists l JOIN list_statuses ls ON ls.list_id = l.id
+           WHERE l.board_id = $1 AND ls.status_id = $2 AND l.archived_at IS NULL ORDER BY l.position COLLATE "C""#,
     )
     .bind(board_id)
     .bind(status)
     .fetch_all(&mut **tx)
     .await?;
-    let Some((target, to_name)) = linked.first().cloned() else { return Ok(()) };
-    if linked.iter().any(|l| l.0 == current) {
+    if linked.is_empty() || linked.iter().any(|l| l.0 == current) {
         return Ok(());
     }
+    let (target, to_name) = match choice {
+        Some(c) => linked.iter().find(|l| l.0 == c).cloned().ok_or(AppError::BadRequest("invalid_list"))?,
+        None => linked[0].clone(),
+    };
     sqlx::query("SELECT 1 FROM lists WHERE id = $1 FOR UPDATE").bind(target).execute(&mut **tx).await?;
     let keys: Vec<(String,)> =
         sqlx::query_as(r#"SELECT position FROM cards WHERE list_id = $1 AND archived_at IS NULL ORDER BY position COLLATE "C""#)
@@ -295,7 +307,10 @@ pub async fn insert_card(
     sqlx::query(
         "INSERT INTO cards (id, board_id, list_id, number, title, description, position, created_by, due_at, priority, status_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-                 COALESCE((SELECT status_id FROM lists WHERE id = $3), $11,
+                 COALESCE((SELECT $11 WHERE EXISTS (SELECT 1 FROM list_statuses WHERE list_id = $3 AND status_id = $11)),
+                          (SELECT ls.status_id FROM list_statuses ls JOIN board_statuses s ON s.id = ls.status_id
+                           WHERE ls.list_id = $3 ORDER BY s.position, s.name LIMIT 1),
+                          $11,
                           (SELECT id FROM board_statuses WHERE board_id = $2 ORDER BY position, name LIMIT 1)))",
     )
     .bind(id)
@@ -481,6 +496,8 @@ pub struct UpdateCard {
     estimate_minutes: Option<Option<i32>>,
     /// hand the card to another board member (never empty)
     owner_id: Option<Uuid>,
+    /// with `status_id`: the column to move to when that status is linked to several (default: the first of them)
+    list_id: Option<Uuid>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -658,7 +675,7 @@ pub async fn update_card(
     if let Some(Some(s)) = r.status_id
         && Some(s) != old.status_id
     {
-        move_to_linked_column(&mut tx, id, board_id, u.id, s).await?;
+        move_to_linked_column(&mut tx, id, board_id, u.id, s, r.list_id).await?;
     }
     tx.commit().await?;
     touch_board(&state, board_id).await?;
@@ -681,6 +698,9 @@ pub struct MoveCard {
     list_id: Uuid,
     /// Target index within the destination list (0-based, computed without the moved card).
     index: usize,
+    /// the status to take when the column is linked to several (default: the first of them)
+    #[serde(default)]
+    status_id: Option<Uuid>,
 }
 
 pub async fn move_card(
@@ -722,9 +742,26 @@ pub async fn move_card(
             .await?;
         let name = |l: Uuid| names.iter().find(|n| n.0 == l).map(|n| n.1.clone()).unwrap_or_default();
         log_event(&mut tx, id, board_id, u.id, "moved", json!({ "from": name(from_list), "to": name(r.list_id) })).await?;
-        // a column linked to a status gives the card that status
-        let (link,): (Option<Uuid>,) = sqlx::query_as("SELECT status_id FROM lists WHERE id = $1").bind(r.list_id).fetch_one(&mut *tx).await?;
-        if let Some(s) = link
+        // a column linked to statuses gives the card one of them, unless it already has one: the one asked for, or the
+        // first. Columns without links leave the status alone.
+        let linked: Vec<(Uuid,)> = sqlx::query_as(
+            "SELECT ls.status_id FROM list_statuses ls JOIN board_statuses s ON s.id = ls.status_id WHERE ls.list_id = $1 ORDER BY s.position, s.name",
+        )
+        .bind(r.list_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        let linked: Vec<Uuid> = linked.into_iter().map(|l| l.0).collect();
+        if let Some(c) = r.status_id
+            && !linked.contains(&c)
+        {
+            return Err(AppError::BadRequest("invalid_status"));
+        }
+        let pick = match r.status_id {
+            Some(c) => Some(c),
+            None if old_status.is_some_and(|o| linked.contains(&o)) => None,
+            None => linked.first().copied(),
+        };
+        if let Some(s) = pick
             && old_status != Some(s)
         {
             sqlx::query("UPDATE cards SET status_id = $2 WHERE id = $1").bind(id).bind(s).execute(&mut *tx).await?;
@@ -1342,6 +1379,8 @@ pub struct BulkReq {
     list_id: Option<Uuid>,
     /// move: "top" or "bottom" (default); the cards keep their order
     at: Option<String>,
+    /// move: the status to take when the column is linked to several (cards that already have one of them keep it)
+    status_id: Option<Uuid>,
     /// update: what PATCH /cards/{id} takes, except the title and description
     changes: Option<Value>,
     /// labels / assignees: ids to add and to take off
@@ -1431,7 +1470,7 @@ pub async fn bulk(
                         .await?;
                     n as usize
                 };
-                move_card(st(), cu(), Path(*id), Json(MoveCard { list_id, index })).await.map(|_| ())
+                move_card(st(), cu(), Path(*id), Json(MoveCard { list_id, index, status_id: r.status_id })).await.map(|_| ())
             }
             "update" => {
                 let c = changes.as_ref().unwrap();
@@ -1446,6 +1485,7 @@ pub async fn bulk(
                     remind_minutes: c.remind_minutes,
                     estimate_minutes: c.estimate_minutes,
                     owner_id: None,
+                    list_id: c.list_id,
                 };
                 update_card(st(), cu(), Path(*id), Json(one)).await.map(|_| ())
             }

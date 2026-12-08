@@ -113,13 +113,13 @@ def check(path: str) -> int:
     card = card if isinstance(card, dict) else {}
     expect("description kept", "Written by the old version" in json.dumps(card))
     expect("label kept", any(lb.get("name") == "Upgrade" for lb in board.get("labels", [])) if isinstance(board, dict) else False)
-    # 0.5.1: cards are owned by whoever created them; columns start without a linked status
+    # 0.5.1: cards are owned by whoever created them; columns start without linked statuses
     me = admin.ok("GET", "/me")["id"]
     expect("the admin's card is owned by the admin", card.get("card", {}).get("owner_id") == me, card.get("card", {}).get("owner_id"))
     st, ub = admin.call("GET", f"/boards/{s['user_board']}")
     uc = next((c for c in (ub or {}).get("cards", []) if c.get("id") == s["user_card"]), {}) if st == 200 and isinstance(ub, dict) else {}
     expect("another person's card is owned by them", uc.get("owner_id") == s["user_id"], (st, uc.get("owner_id")))
-    expect("columns start unlinked", all(l.get("status_id") is None for l in (board or {}).get("lists", [])) if isinstance(board, dict) else False)
+    expect("columns start unlinked", all(not l.get("status_ids") for l in (board or {}).get("lists", [])) if isinstance(board, dict) else False)
     st, tl = admin.call("GET", f"/cards/{s['card']}/timeline")
     expect("comment kept", st == 200 and s["comment"] in json.dumps(tl), st)
     try:

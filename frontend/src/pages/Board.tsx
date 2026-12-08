@@ -1,3 +1,4 @@
+import { pickStatusForMove } from '../lib/statusLinks'
 import {
   closestCenter,
   closestCorners,
@@ -194,7 +195,7 @@ export function BoardPage() {
   const sensors = useDragSensors(6, { coordinateGetter: sortableKeyboardCoordinates })
 
   const moveCard = useMutation({
-    mutationFn: (p: { id: string; list_id: string; index: number }) => api.post(`/cards/${p.id}/move`, p),
+    mutationFn: (p: { id: string; list_id: string; index: number; status_id?: string }) => api.post(`/cards/${p.id}/move`, p),
     onError: (e) => {
       toastError(e)
     },
@@ -311,7 +312,7 @@ export function BoardPage() {
     })
   }
 
-  const onDragEnd = (e: DragEndEvent) => {
+  const onDragEnd = async (e: DragEndEvent) => {
     const kind = active?.type
     setActive(null)
     if (kind === 'list') {
@@ -351,7 +352,10 @@ export function BoardPage() {
     const unchanged = card?.list_id === listId && (full[listId] ?? []).indexOf(activeId) === index
     if (unchanged) return setOverride(null)
     setOverride(cols)
-    moveCard.mutate({ id: activeId, list_id: listId, index })
+    // a column with several linked statuses asks which one (closing the popup puts the card back)
+    const pick = card && card.list_id !== listId && data ? await pickStatusForMove(data, listId, [card.status_id]) : {}
+    if (!pick) return setOverride(null)
+    moveCard.mutate({ id: activeId, list_id: listId, index, ...pick })
   }
 
   const activeCard = active?.type === 'card' ? cardsById.get(active.id) : undefined

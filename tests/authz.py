@@ -1271,7 +1271,7 @@ def column_status_flow(w: World, f: dict):
     other_status = o.ok("GET", f"/boards/{f['board']}")["statuses"][0]["id"]
     expect("a viewer can't link a column", v.call("PATCH", f"/lists/{B}", {"status_id": st})[0] == 403)
     expect("another board's status is refused", o.call("PATCH", f"/lists/{B}", {"status_id": other_status})[0] == 400)
-    expect("linking saves", o.ok("PATCH", f"/lists/{B}", {"status_id": st})["status_id"] == st)
+    expect("linking saves (0.5.1's single status_id still works)", o.ok("PATCH", f"/lists/{B}", {"status_id": st})["status_ids"] == [st])
     card = lambda cid: next(c for c in o.ok("GET", f"/boards/{board}")["cards"] if c["id"] == cid)
     mk = lambda lst, title: o.ok("POST", f"/lists/{lst}/cards", {"title": title})["id"]
     c1 = mk(A, "authz cs 1")
@@ -1288,12 +1288,12 @@ def column_status_flow(w: World, f: dict):
     expect("a new card made in a linked column starts with its status", card(mk(B, "authz cs new"))["status_id"] == st)
     # the link travels with "save as board template" and with an export → import (by status name)
     st_name = lambda dd, sid: next((x["name"] for x in dd["statuses"] if x["id"] == sid), None)
-    linked_B = lambda dd: st_name(dd, next(l for l in dd["lists"] if l["name"] == "B")["status_id"])
+    linked_B = lambda dd: [st_name(dd, x) for x in next(l for l in dd["lists"] if l["name"] == "B")["status_ids"]] == ["authz Shipped"] and "authz Shipped"
     bt = o.ok("POST", f"/boards/{board}/save-as-template", {"name": "authz cs tpl " + RUN})
     nb = o.ok("POST", "/boards", {"name": "authz cs from tpl " + RUN, "description": "", "lists": [], "template_id": bt["id"]})["id"]
     expect("a board made from a template keeps the link", linked_B(o.ok("GET", f"/boards/{nb}")) == "authz Shipped")
     exported = o.ok("GET", f"/boards/{board}/export?format=json")
-    expect("the export names the linked status", any(c.get("status") == "authz Shipped" for c in exported.get("columns", [])))
+    expect("the export names the linked statuses", any(c.get("statuses") == ["authz Shipped"] for c in exported.get("columns", [])))
     code, imported = o.upload("/import", "cs.json", json.dumps(exported).encode(), "application/json", {"name": "authz cs import " + RUN})
     ib = imported.get("board_id") if code == 200 else None
     expect("an imported board keeps the link", bool(ib) and linked_B(o.ok("GET", f"/boards/{ib}")) == "authz Shipped")
@@ -1325,9 +1325,53 @@ def column_status_flow(w: World, f: dict):
     # deleted status: the column is unlinked
     o.ok("DELETE", f"/statuses/{st}")
     lists = {l["id"]: l for l in o.ok("GET", f"/boards/{board}")["lists"]}
-    expect("deleting the status unlinks the column", lists[B]["status_id"] is None)
+    expect("deleting the status unlinks the column", lists[B]["status_ids"] == [])
     o.ok("POST", f"/cards/{c5}/move", {"list_id": B, "index": 0})
     expect("an unlinked column leaves the status alone", card(c5)["status_id"] == st2)
+    # several statuses on one column: the first unless the card already has one, or the one asked for
+    st3 = o.ok("POST", f"/boards/{board}/statuses", {"name": "authz Blocked", "color": "#ef4444"})["id"]
+    expect("a column takes several statuses", sorted(o.ok("PATCH", f"/lists/{B}", {"status_ids": [st2, st3]})["status_ids"]) == sorted([st2, st3]))
+    expect("a status of another board is refused", o.call("PATCH", f"/lists/{B}", {"status_ids": [st2, other_status]})[0] == 400)
+    m1 = mk(D, "authz cs m1")
+    o.ok("PATCH", f"/cards/{m1}", {"status_id": first_status})
+    o.ok("POST", f"/cards/{m1}/move", {"list_id": B, "index": 0})
+    expect("moving in without a choice takes the column's first status", card(m1)["status_id"] == st2)
+    o.ok("POST", f"/cards/{m1}/move", {"list_id": D, "index": 0})
+    o.ok("PATCH", f"/cards/{m1}", {"status_id": first_status})
+    o.ok("POST", f"/cards/{m1}/move", {"list_id": B, "index": 0, "status_id": st3})
+    expect("…or the one picked", card(m1)["status_id"] == st3)
+    o.ok("POST", f"/cards/{m1}/move", {"list_id": D, "index": 0})
+    expect("a status the column doesn't have is refused", o.call("POST", f"/cards/{m1}/move", {"list_id": B, "index": 0, "status_id": first_status})[0] == 400 and card(m1)["list_id"] == D)
+    o.ok("POST", f"/cards/{m1}/move", {"list_id": B, "index": 0})
+    expect("a card that already has one of them keeps it", card(m1)["status_id"] == st3)
+    # one status on several columns: the first, or the one picked
+    E = o.ok("POST", f"/boards/{board}/lists", {"name": "E"})["id"]
+    o.ok("PATCH", f"/lists/{E}", {"status_ids": [st3]})
+    m2 = mk(D, "authz cs m2")
+    o.ok("PATCH", f"/cards/{m2}", {"status_id": st3, "list_id": E})
+    expect("given a status of several columns, it goes to the one picked", card(m2)["list_id"] == E)
+    m3 = mk(D, "authz cs m3")
+    expect("a column without that status is refused", o.call("PATCH", f"/cards/{m3}", {"status_id": st3, "list_id": D})[0] == 400 and card(m3)["status_id"] != st3)
+    o.ok("PATCH", f"/cards/{m3}", {"status_id": st3})
+    expect("…without a pick, the first of them", card(m3)["list_id"] == B)
+    m4, m5 = mk(D, "authz cs m4"), mk(D, "authz cs m5")
+    o.ok("POST", f"/boards/{board}/cards/bulk", {"card_ids": [m4, m5], "action": "move", "list_id": B, "status_id": st3})
+    expect("a bulk move takes the picked status", card(m4)["status_id"] == st3 and card(m5)["status_id"] == st3 and card(m4)["list_id"] == B)
+    o.ok("POST", f"/boards/{board}/cards/bulk", {"card_ids": [m4], "action": "update", "changes": {"status_id": st2}})
+    o.ok("POST", f"/boards/{board}/cards/bulk", {"card_ids": [m4, m5], "action": "update", "changes": {"status_id": st3, "list_id": E}})
+    expect("a bulk status change moves only cards not already in one of its columns", card(m4)["list_id"] == B and card(m5)["list_id"] == B)
+    x = mk(D, "authz cs x")
+    o.ok("POST", f"/boards/{board}/cards/bulk", {"card_ids": [x], "action": "update", "changes": {"status_id": st3, "list_id": E}})
+    expect("…to the picked column", card(x)["list_id"] == E)
+    exported = o.ok("GET", f"/boards/{board}/export?format=json")
+    code, imported = o.upload("/import", "cs2.json", json.dumps(exported).encode(), "application/json", {"name": "authz cs import2 " + RUN})
+    ib = imported.get("board_id") if code == 200 else None
+    got = o.ok("GET", f"/boards/{ib}") if ib else {"lists": [], "statuses": []}
+    names = lambda dd, ln: sorted(st_name(dd, i) for i in next((l["status_ids"] for l in dd["lists"] if l["name"] == ln), []))
+    expect("an import keeps several statuses per column", names(got, "B") == ["authz Blocked", "authz Review"] and names(got, "E") == ["authz Blocked"])
+    if ib:
+        o.ok("DELETE", f"/boards/{ib}")
+        o.ok("DELETE", f"/boards/{ib}/permanent")
     o.ok("DELETE", f"/boards/{board}")
     o.ok("DELETE", f"/boards/{board}/permanent")
     return n[0], problems

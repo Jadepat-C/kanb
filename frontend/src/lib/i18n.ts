@@ -282,10 +282,12 @@ const en = {
     note: { handedOver: 'Handed to the mail server', createdNoMail: 'Created, but the email failed', noEmail: 'No email address', emailTaken: 'Email already used', duplicate: 'Listed twice', username_taken: 'Username taken', failed: 'Failed' },
   },
   columnStatus: {
-    title: 'Columns and statuses', menu: 'Linked status', none: 'Not linked',
-    hint: 'Link a column to a status: a card moved into the column gets that status, and a card given that status moves to the column. New cards made in the column start with it too. Cards already on the board aren’t changed.',
-    several: 'When several columns share a status, a card given it moves to the first of them (unless it’s already in one).',
-    for: 'Status for {{column}}', dot: 'Linked to status “{{status}}”',
+    title: 'Columns and statuses', menu: 'Linked statuses', none: 'Not linked',
+    hint: 'Tick the statuses that belong to each column. A card moved into a column gets its status (you pick one when there are several), and a card given a status moves to its column (you pick one when several columns have it). Columns with nothing ticked work as before. Cards already on the board aren’t changed.',
+    for: 'Statuses of {{column}}', dot: 'Linked to: {{status}}',
+    pickStatus: 'Which status in “{{column}}”?', pickStatusMsg: 'This column has several statuses. Cancel to leave the card where it was.',
+    pickColumn: 'Which column for “{{status}}”?', pickColumnMsg: 'Several columns have this status. Cancel to keep the card’s status.',
+    clash: '“{{column}}” isn’t linked to “{{status}}”, so the card can’t go there in this lane.',
   },
   autoAssign: {
     title: 'Auto-assign new cards', hint: 'Every new card on this board gets these assignees.',
@@ -960,9 +962,11 @@ const th: Dict = {
   },
   columnStatus: {
     title: 'คอลัมน์และสถานะ', menu: 'สถานะที่ผูกไว้', none: 'ไม่ผูก',
-    hint: 'ผูกคอลัมน์กับสถานะ: การ์ดที่ย้ายเข้าคอลัมน์จะได้สถานะนั้น และการ์ดที่ตั้งเป็นสถานะนั้นจะย้ายไปคอลัมน์นั้น การ์ดใหม่ที่สร้างในคอลัมน์ก็จะได้สถานะนั้นด้วย การ์ดที่มีอยู่แล้วจะไม่เปลี่ยน',
-    several: 'ถ้าหลายคอลัมน์ผูกกับสถานะเดียวกัน การ์ดที่ตั้งเป็นสถานะนั้นจะย้ายไปคอลัมน์แรก (ยกเว้นอยู่ในคอลัมน์ใดคอลัมน์หนึ่งอยู่แล้ว)',
-    for: 'สถานะของ {{column}}', dot: 'ผูกกับสถานะ “{{status}}”',
+    hint: 'เลือกสถานะของแต่ละคอลัมน์ การ์ดที่ย้ายเข้าคอลัมน์จะได้สถานะของคอลัมน์นั้น (ถ้ามีหลายสถานะจะให้เลือก) และการ์ดที่ตั้งสถานะจะย้ายไปคอลัมน์ของสถานะนั้น (ถ้ามีหลายคอลัมน์จะให้เลือก) คอลัมน์ที่ไม่ได้เลือกสถานะจะทำงานเหมือนเดิม การ์ดที่มีอยู่แล้วจะไม่เปลี่ยน',
+    for: 'สถานะของ {{column}}', dot: 'ผูกกับ: {{status}}',
+    pickStatus: 'ใช้สถานะใดใน “{{column}}”?', pickStatusMsg: 'คอลัมน์นี้มีหลายสถานะ กดยกเลิกเพื่อให้การ์ดอยู่ที่เดิม',
+    pickColumn: 'ย้ายไปคอลัมน์ใดสำหรับ “{{status}}”?', pickColumnMsg: 'มีหลายคอลัมน์ที่ใช้สถานะนี้ กดยกเลิกเพื่อคงสถานะเดิมของการ์ด',
+    clash: '“{{column}}” ไม่ได้ผูกกับ “{{status}}” จึงวางการ์ดในแถวนี้ไม่ได้',
   },
   autoAssign: {
     title: 'มอบหมายการ์ดใหม่อัตโนมัติ', hint: 'การ์ดใหม่ทุกใบในบอร์ดนี้จะมอบหมายให้คนเหล่านี้',

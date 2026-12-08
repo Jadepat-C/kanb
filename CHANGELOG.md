@@ -7,6 +7,24 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
+## 0.5.2 (2026-12-08)
+
+### Changed
+- **A column can have several statuses, and a status can be on several columns** (Board settings → Statuses →
+  Columns and statuses, or "Linked statuses" in a column's menu; linked columns show a dot per status).
+  - Moving a card into a column with several statuses asks which one. Giving a card a status that several columns
+    have asks which column. Closing the popup cancels the move or the status change.
+  - Nothing is asked when there's only one, or when the card already fits (it already has one of the column's
+    statuses, or is already in one of the status's columns). Columns and statuses without links work as before.
+  - Bulk moves and bulk status changes ask once for all the selected cards. In swimlanes by status, a card can't be
+    dropped or added in a cell whose column doesn't hold that lane's status.
+  - Links made in 0.5.1 are kept. Exports list a column's `statuses`; files and board templates from 0.5.1 (one
+    `status`) still import.
+
+### Upgrading
+No configuration changes. The database moves column links into their own table; this happens automatically when
+the app starts.
+
 ## 0.5.1 (2026-12-08)
 
 ### New

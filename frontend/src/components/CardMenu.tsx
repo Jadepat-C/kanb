@@ -1,3 +1,4 @@
+import { pickColumnForStatus, pickStatusForMove } from '../lib/statusLinks'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import {
@@ -198,11 +199,12 @@ export function CardContextMenu({
               checked={l.id === card.list_id}
               onSelect={() =>
                 l.id !== card.list_id &&
-                run.mutate(() =>
-                  api
-                    .post(`/cards/${card.id}/move`, { list_id: l.id, index: 1e9 })
-                    .then(() => toastSuccess(t('toast.moved', { title: card.title, to: l.name }))),
-                )
+                run.mutate(async () => {
+                  const pick = await pickStatusForMove(data, l.id, [card.status_id ?? null])
+                  if (!pick) return
+                  await api.post(`/cards/${card.id}/move`, { list_id: l.id, index: 1e9, ...pick })
+                  toastSuccess(t('toast.moved', { title: card.title, to: l.name }))
+                })
               }
             >
               {l.name}
@@ -213,7 +215,18 @@ export function CardContextMenu({
       {data && can('cards.status') && (
         <MSub M={M} icon={<CircleDot size={14} />} label={t('card.status')}>
           {data.statuses.map((s) => (
-            <MItem key={s.id} M={M} checked={card.status_id === s.id} onSelect={() => patch({ status_id: s.id })}>
+            <MItem
+              key={s.id}
+              M={M}
+              checked={card.status_id === s.id}
+              onSelect={() =>
+                run.mutate(async () => {
+                  // a status on several columns asks which one to move to (closing the popup changes nothing)
+                  const pick = await pickColumnForStatus(data, s.id, card.list_id ? [card.list_id] : [])
+                  if (pick) await api.patch(`/cards/${card.id}`, { status_id: s.id, ...pick })
+                })
+              }
+            >
               <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
               {s.name}
             </MItem>

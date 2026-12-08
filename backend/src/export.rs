@@ -98,8 +98,11 @@ async fn collect(state: &AppState, board_id: Uuid) -> AppResult<Export> {
     let dn = crate::auth::DISPLAY_NAME_SQL;
     let (name, description, color, created_at, archived_at): (String, String, String, DateTime<Utc>, Option<DateTime<Utc>>) =
         sqlx::query_as("SELECT name, description, color, created_at, archived_at FROM boards WHERE id = $1").bind(board_id).fetch_one(&state.db).await?;
-    let lists: Vec<(String, Option<String>, Option<i32>, bool, Uuid, Option<String>)> = sqlx::query_as(
-        "SELECT l.name, l.color, l.wip_limit, l.archived_at IS NOT NULL, l.id, s.name FROM lists l LEFT JOIN board_statuses s ON s.id = l.status_id
+    let lists: Vec<(String, Option<String>, Option<i32>, bool, Uuid, Vec<String>)> = sqlx::query_as(
+        "SELECT l.name, l.color, l.wip_limit, l.archived_at IS NOT NULL, l.id,
+                COALESCE((SELECT array_agg(s.name ORDER BY s.position, s.name) FROM list_statuses ls JOIN board_statuses s ON s.id = ls.status_id
+                          WHERE ls.list_id = l.id), '{}')
+         FROM lists l
          WHERE l.board_id = $1 ORDER BY l.archived_at IS NOT NULL, l.position COLLATE \"C\"",
     )
     .bind(board_id)
@@ -153,7 +156,7 @@ async fn collect(state: &AppState, board_id: Uuid) -> AppResult<Export> {
     let json = json!({
         "format": "kanban-board-export", "version": 1, "exported_at": Utc::now(),
         "board": { "name": name, "description": description, "color": color, "created_at": created_at, "archived_at": archived_at },
-        "columns": lists.iter().map(|(n, c, w, a, _, st)| json!({ "name": n, "color": c, "wip_limit": w, "archived": a, "status": st })).collect::<Vec<_>>(),
+        "columns": lists.iter().map(|(n, c, w, a, _, st)| json!({ "name": n, "color": c, "wip_limit": w, "archived": a, "statuses": st })).collect::<Vec<_>>(),
         "statuses": statuses.iter().map(|(n, c, d)| json!({ "name": n, "color": c, "done": d })).collect::<Vec<_>>(),
         "labels": labels.iter().map(|(n, c)| json!({ "name": n, "color": c })).collect::<Vec<_>>(),
         "members": members.iter().map(|(n, u, r)| json!({ "name": n, "username": u, "role": r })).collect::<Vec<_>>(),
