@@ -15,6 +15,9 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # metrics and its Prometheus exporter only build at matching versions: always one pull request for both
+      metrics:
+        patterns: ['metrics', 'metrics-*']
       crates:
         update-types: [minor, patch]
 
@@ -22,6 +25,10 @@ updates:
     directory: /frontend
     schedule:
       interval: weekly
+    ignore:
+      # follows the Node.js the app runs on (24, in the Dockerfile and CI), not the newest release
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     groups:
       packages:
         update-types: [minor, patch]
