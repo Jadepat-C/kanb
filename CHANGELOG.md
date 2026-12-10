@@ -28,6 +28,11 @@ need configuration changes or break your data, and the image tag `:1` follows th
   - "Fix anyone's time": edit and delete other people's entries. Was part of "Edit board details".
   - Existing roles keep what they could do before (migration `0039_time_permissions.sql`).
 
+### Security
+- The email library (lettre) is updated to 0.11.26, which fixes newly published advisories, among them header and
+  SMTP command injection through line breaks (RUSTSEC-2026-0668, RUSTSEC-2026-0669). Kanb builds its emails from
+  its own fixed headers, so no exploitable path is known, but update anyway.
+
 ### Improved
 - The Activity tab's history switch is now labelled "Show history".
 - The card's "Column" box now lines up with the description box.
