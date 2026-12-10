@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, ShieldCheck, Copy, Download, Globe, RefreshCw, Columns3, LayoutTemplate, MessageSquare, Paperclip, Pencil, Plus, Search, Settings2, SquareStack, Trash2, Users } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, ShieldCheck, Copy, Download, Globe, RefreshCw, Columns3, LayoutTemplate, MessageSquare, Paperclip, Pencil, Plus, Search, Settings2, SquareStack, Timer, Trash2, Users } from 'lucide-react'
 import { Stars } from './CardTile'
 import { boardScope, ContactPointList } from './ContactPoints'
 import { SaveBoardTemplate } from './SaveBoardTemplate'
@@ -360,6 +360,7 @@ const GROUP_ICON: Record<string, React.ReactNode> = {
   members: <Users size={14} />,
   lists: <Columns3 size={14} />,
   cards: <SquareStack size={14} />,
+  time: <Timer size={14} />,
   comments: <MessageSquare size={14} />,
   attachments: <Paperclip size={14} />,
 }

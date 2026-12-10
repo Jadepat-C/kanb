@@ -7,6 +7,37 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
+## 0.5.3 (2026-12-10)
+
+### New
+- **Timesheet tab in cards**, next to Activity. Everything about time is there now: the timer, "Log time", the
+  estimate, time logged against it, each person's share, and every entry (day, who, how long, note). The tab shows
+  the card's total time. The card's sidebar no longer has a time section.
+- **Details tab in cards**, after Timesheet: the card's colour, when it was created (and by whom) and last changed,
+  and "Archive card" and "Delete permanently". These moved out of the card's sidebar, which now ends with
+  "Waits for".
+- **Fix time entries:** edit an entry's duration, day and note (a running timer's entry: its note). Deleting an entry
+  asks first. Esc closes the form without closing the card.
+- **Resizable timesheet columns:** drag a column's edge (mouse or touch), use the arrow keys on it, or double-click
+  to reset. Widths are remembered in the browser, separately for phones and larger screens.
+- **Timesheet permissions**, a new group in Board settings → Roles & permissions:
+  - "See everyone's time": without it, members see only their own entries, on cards and in Analytics' time per
+    person (totals stay visible).
+  - "Log time" (moved here from Cards).
+  - "Set estimates": was part of "Edit card content". Limited by "only cards they own" like other card changes.
+  - "Fix anyone's time": edit and delete other people's entries. Was part of "Edit board details".
+  - Existing roles keep what they could do before (migration `0039_time_permissions.sql`).
+
+### Improved
+- The Activity tab's history switch is now labelled "Show history".
+- The card's "Column" box now lines up with the description box.
+- **Documentation moved to the [wiki](https://github.com/Jadepat-C/kanb/wiki):** installing on a server, your own
+  docker-compose.yml, configuration, backups, the standby copy, upgrading, admin commands, monitoring, security,
+  development and the full feature list. The README keeps the overview and the quick start. The compose example now
+  pins `kanb:0.5`.
+- Libraries updated (Dependabot): Rust crates including aes-gcm 0.11, getrandom 0.4, sha2 0.11 and metrics 0.25;
+  frontend packages.
+
 ## 0.5.2 (2026-12-08)
 
 ### Changed

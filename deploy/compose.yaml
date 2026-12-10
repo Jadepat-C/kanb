@@ -34,7 +34,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-true}
       SETUP_CODE: ${SETUP_CODE:-}
       METRICS_ADDR: ${METRICS_ADDR:-}
-      STANDBY_DATA_AS_OF: ${STANDBY_DATA_AS_OF:-}   # only on a standby copy: see README, A standby copy
+      STANDBY_DATA_AS_OF: ${STANDBY_DATA_AS_OF:-}   # only on a standby copy: see https://github.com/Jadepat-C/kanb/wiki/Standby-Copy
       STANDBY_FILES_DIR: ${STANDBY_FILES_DIR:-}     # only on a standby copy (mount a folder there)
       STANDBY_FILES_MAX_GB: ${STANDBY_FILES_MAX_GB:-2}
     ports:

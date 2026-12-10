@@ -1,6 +1,7 @@
 //! Time tracking: a timer (one running per person, across all boards) or time entered by hand, logged against a
-//! card. Logging needs the role permission "time.log"; people edit and delete their own entries, and those who may
-//! manage the board can fix anyone's. Durations are always measured by the server's clock.
+//! card. Logging needs the role permission "time.log"; people edit and delete their own entries, and "time.manage"
+//! fixes anyone's. Without "time.view" a member sees only their own entries (the card's total stays visible, as on
+//! its tile). Durations are always measured by the server's clock.
 
 use axum::{
     Json,
@@ -66,18 +67,23 @@ async fn entries(db: &PgPool, card_id: Uuid) -> AppResult<Vec<Entry>> {
 
 /// GET /cards/{id}/time
 pub async fn list(State(state): State<AppState>, CurrentUser(u): CurrentUser, Path(card_id): Path<Uuid>) -> AppResult<Json<Value>> {
-    let board_id = board_of_card(&state.db, card_id).await?;
+    let (board_id, owner) = perms::card_owner(&state.db, card_id).await?;
     let access = board_access(&state.db, &u, board_id).await?;
-    let items = entries(&state.db, card_id).await?;
+    let view_all = access.can(perms::TIME_VIEW);
+    let all = entries(&state.db, card_id).await?;
     let (estimate,): (Option<i32>,) = sqlx::query_as("SELECT estimate_minutes FROM cards WHERE id = $1").bind(card_id).fetch_one(&state.db).await?;
-    let total: i64 = items.iter().filter(|e| e.ended_at.is_some()).map(|e| e.minutes as i64).sum();
+    let total: i64 = all.iter().filter(|e| e.ended_at.is_some()).map(|e| e.minutes as i64).sum();
+    let items: Vec<&Entry> = all.iter().filter(|e| view_all || e.user_id == u.id).collect();
     Ok(Json(json!({
         "entries": items,
         "total_minutes": total,
         "estimate_minutes": estimate,
+        // false: `entries` holds only this member's own
+        "can_view_all": view_all,
         "can_log": access.can(perms::TIME_LOG),
+        "can_estimate": access.can_on(perms::TIME_ESTIMATE, owner),
         // fix anyone's entries
-        "can_manage": access.can(perms::BOARD_MANAGE),
+        "can_manage": access.can(perms::TIME_MANAGE),
     })))
 }
 
@@ -199,13 +205,13 @@ pub async fn log(State(state): State<AppState>, CurrentUser(u): CurrentUser, Pat
     Ok(Json(json!({ "id": id })))
 }
 
-/// An entry `u` may change: their own (while they may still log time there), or anyone's for board managers.
+/// An entry `u` may change: their own (while they may still log time there), or anyone's with "time.manage".
 async fn editable(state: &AppState, u: &crate::auth::User, id: Uuid) -> AppResult<(Uuid, Uuid, bool)> {
     let row: Option<(Uuid, Uuid, Uuid, bool)> =
         sqlx::query_as("SELECT card_id, board_id, user_id, ended_at IS NULL FROM time_entries WHERE id = $1").bind(id).fetch_optional(&state.db).await?;
     let (card_id, board_id, owner, running) = row.ok_or(AppError::NotFound)?;
     let access = board_access(&state.db, u, board_id).await?;
-    if !(access.can(perms::BOARD_MANAGE) || (owner == u.id && access.can(perms::TIME_LOG))) {
+    if !(access.can(perms::TIME_MANAGE) || (owner == u.id && access.can(perms::TIME_LOG))) {
         return Err(AppError::Forbidden);
     }
     Ok((card_id, board_id, running))
@@ -226,6 +232,9 @@ pub async fn edit(State(state): State<AppState>, CurrentUser(u): CurrentUser, Pa
     }
     if r.minutes.is_some_and(|m| !(1..=MAX_MINUTES).contains(&m)) {
         return Err(AppError::BadRequest("invalid_minutes"));
+    }
+    if r.started_at.is_some_and(|s| s > Utc::now() + Duration::days(1)) {
+        return Err(AppError::BadRequest("invalid_date"));
     }
     sqlx::query(
         "UPDATE time_entries SET minutes = COALESCE($2, minutes), started_at = COALESCE($3, started_at), note = COALESCE($4, note),

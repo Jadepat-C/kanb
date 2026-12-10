@@ -522,8 +522,11 @@ pub async fn update_card(
     let (board_id, creator) = perms::card_owner(&state.db, id).await?;
     // each kind of change has its own permission
     let access = board_access(&state.db, &u, board_id).await?;
-    if r.title.is_some() || r.description.is_some() || r.priority.is_some() || r.color.is_some() || r.estimate_minutes.is_some() || r.owner_id.is_some() {
+    if r.title.is_some() || r.description.is_some() || r.priority.is_some() || r.color.is_some() || r.owner_id.is_some() {
         access.require_on(perms::CARDS_EDIT, creator)?;
+    }
+    if r.estimate_minutes.is_some() {
+        access.require_on(perms::TIME_ESTIMATE, creator)?;
     }
     if r.estimate_minutes.flatten().is_some_and(|m| !(0..=1_000_000).contains(&m)) {
         return Err(AppError::BadRequest("invalid_estimate"));

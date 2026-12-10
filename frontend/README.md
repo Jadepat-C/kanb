@@ -1,6 +1,6 @@
 # Kanb frontend
 
-React 19 + Vite + TypeScript single-page app. See the [main README](../README.md#development) for how to run it with the backend.
+React 19 + Vite + TypeScript single-page app. See [Development](https://github.com/Jadepat-C/kanb/wiki/Development) on the wiki for how to run it with the backend.
 
 ```bash
 npm install

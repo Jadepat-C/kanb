@@ -37,7 +37,11 @@ pub const CARDS_LABELS: &str = "cards.labels";
 pub const CARDS_MOVE: &str = "cards.move"; // drag between / within columns, sort a column
 pub const CARDS_ARCHIVE: &str = "cards.archive"; // archive / restore
 pub const CARDS_DELETE: &str = "cards.delete"; // delete permanently
+// Timesheet
+pub const TIME_VIEW: &str = "time.view"; // see everyone's time entries (without it: only one's own)
 pub const TIME_LOG: &str = "time.log"; // log time on cards (and edit one's own entries)
+pub const TIME_ESTIMATE: &str = "time.estimate"; // set a card's estimate
+pub const TIME_MANAGE: &str = "time.manage"; // edit and delete anyone's entries
 // Comments
 pub const COMMENTS_CREATE: &str = "comments.create";
 pub const COMMENTS_MODERATE: &str = "comments.moderate";
@@ -50,7 +54,8 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ("board", &[BOARD_MANAGE, STATUSES_MANAGE, LABELS_MANAGE, TEMPLATES_MANAGE, NOTIFICATIONS_MANAGE, ANALYTICS_VIEW, BOARD_ARCHIVE, BOARD_DELETE]),
     ("members", &[MEMBERS_MANAGE, ROLES_MANAGE]),
     ("lists", &[LISTS_CREATE, LISTS_EDIT, LISTS_ARCHIVE, LISTS_DELETE]),
-    ("cards", &[CARDS_CREATE, CARDS_EDIT, CARDS_STATUS, CARDS_DUE, CARDS_DEPENDENCIES, CARDS_ASSIGN, CARDS_LABELS, CARDS_MOVE, CARDS_ARCHIVE, CARDS_DELETE, TIME_LOG]),
+    ("cards", &[CARDS_CREATE, CARDS_EDIT, CARDS_STATUS, CARDS_DUE, CARDS_DEPENDENCIES, CARDS_ASSIGN, CARDS_LABELS, CARDS_MOVE, CARDS_ARCHIVE, CARDS_DELETE]),
+    ("time", &[TIME_VIEW, TIME_LOG, TIME_ESTIMATE, TIME_MANAGE]),
     ("comments", &[COMMENTS_CREATE, COMMENTS_MODERATE]),
     ("attachments", &[ATTACHMENTS_UPLOAD, ATTACHMENTS_DELETE]),
 ];
@@ -80,7 +85,10 @@ pub const ALL: &[&str] = &[
     CARDS_MOVE,
     CARDS_ARCHIVE,
     CARDS_DELETE,
+    TIME_VIEW,
     TIME_LOG,
+    TIME_ESTIMATE,
+    TIME_MANAGE,
     COMMENTS_CREATE,
     COMMENTS_MODERATE,
     ATTACHMENTS_UPLOAD,
@@ -108,14 +116,16 @@ pub fn default_roles() -> Vec<(&'static str, bool, Vec<&'static str>)> {
                 CARDS_MOVE,
                 CARDS_ARCHIVE,
                 CARDS_DELETE,
+                TIME_VIEW,
                 TIME_LOG,
+                TIME_ESTIMATE,
                 COMMENTS_CREATE,
                 ATTACHMENTS_UPLOAD,
                 ATTACHMENTS_DELETE,
             ],
         ),
-        ("Commenter", false, vec![COMMENTS_CREATE]),
-        ("Viewer", false, vec![]),
+        ("Commenter", false, vec![COMMENTS_CREATE, TIME_VIEW]),
+        ("Viewer", false, vec![TIME_VIEW]),
     ]
 }
 
@@ -130,6 +140,7 @@ pub const OWN_SCOPED: &[&str] = &[
     CARDS_MOVE,
     CARDS_ARCHIVE,
     CARDS_DELETE,
+    TIME_ESTIMATE,
     ATTACHMENTS_UPLOAD,
     ATTACHMENTS_DELETE,
 ];

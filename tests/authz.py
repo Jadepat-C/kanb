@@ -571,7 +571,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, tokens_flow):
+        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, tokens_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1181,7 +1181,7 @@ def time_flow(w: World, f: dict):
     expect("someone else's entry can't be changed", v.call("PATCH", f"/time/{entry}", {"note": "x"})[0] == 403)
     expect("its owner can change it", e.call("PATCH", f"/time/{entry}", {"minutes": 40})[0] == 200)
     expect("a board manager can fix it", o.call("PATCH", f"/time/{entry}", {"note": "fixed"})[0] == 200)
-    expect("the estimate needs card editing", c.call("PATCH", f"/cards/{card2}", {"estimate_minutes": 60})[0] == 403)
+    expect("the estimate needs time.estimate", c.call("PATCH", f"/cards/{card2}", {"estimate_minutes": 60})[0] == 403)
     o.ok("PATCH", f"/cards/{card2}", {"estimate_minutes": 60})
     t = v.ok("GET", f"/cards/{card2}/time")
     expect("a viewer sees the total and estimate", t["estimate_minutes"] == 60 and t["total_minutes"] >= 85 and not t["can_log"])
@@ -1204,6 +1204,63 @@ def time_flow(w: World, f: dict):
     expect("a public link shows no time tracking", all(k.get("time_minutes", 0) == 0 and k.get("estimate_minutes") is None for k in pub["cards"]))
     o.ok("PUT", f"/boards/{f['board']}/share", {"enabled": False})
     e.ok("DELETE", f"/time/{entry}")
+    return n[0], problems
+
+
+def time_perms_flow(w: World, f: dict):
+    """Timesheet permissions: time.view, time.log, time.estimate, time.manage."""
+    import datetime as dt
+    expect, problems, n = checker("time permissions")
+    o, e, x = w.people["owner"], w.people["editor"], w.extra
+    board, card, card2 = f["board"], f["card"], f["card2"]
+    d = o.ok("GET", f"/boards/{board}")
+    groups = dict((g, p) for g, p in d["permission_groups"])
+    expect("the role editor has a Timesheet group", groups.get("time") == ["time.view", "time.log", "time.estimate", "time.manage"] and "time.log" not in groups.get("cards", []))
+    roles = {r["name"]: r for r in d["roles"]}
+    expect("every default role may see the timesheet", all("time.view" in roles[r]["permissions"] for r in ("Editor", "Commenter", "Viewer")))
+    expect("editors may set estimates but not fix others' time", "time.estimate" in roles["Editor"]["permissions"] and "time.manage" not in roles["Editor"]["permissions"])
+    role = o.ok("POST", f"/boards/{board}/roles", {"name": "authz time " + secrets.token_hex(2), "permissions": ["time.log"]})["id"]
+    if o.call("PATCH", f"/boards/{board}/members/{x.id}", {"role_id": role})[0] != 200:
+        o.ok("POST", f"/boards/{board}/members", {"user_id": x.id, "role_id": role})
+    x.call("POST", "/me/timer/stop", {})
+    theirs = e.ok("POST", f"/cards/{card2}/time", {"minutes": 20, "note": "editor's"})["id"]
+    mine = x.ok("POST", f"/cards/{card2}/time", {"minutes": 10, "note": "mine"})["id"]
+    t = x.ok("GET", f"/cards/{card2}/time")
+    expect("without time.view only your own entries are listed", t["can_view_all"] is False and {i["id"] for i in t["entries"]} == {mine})
+    expect("the total still counts everyone's", t["total_minutes"] >= 30)
+    expect("an editor sees everyone's", {theirs, mine} <= {i["id"] for i in e.ok("GET", f"/cards/{card2}/time")["entries"]})
+    expect("your own entry can be fixed", x.call("PATCH", f"/time/{mine}", {"minutes": 15, "note": "fixed"})[0] == 200)
+    day = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)).replace(microsecond=0).isoformat()
+    expect("and moved to another day", x.call("PATCH", f"/time/{mine}", {"started_at": day})[0] == 200)
+    moved = next(i for i in e.ok("GET", f"/cards/{card2}/time")["entries"] if i["id"] == mine)
+    expect("the change is kept", moved["minutes"] == 15 and moved["note"] == "fixed" and moved["started_at"][:10] == day[:10])
+    future = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=5)).isoformat()
+    expect("a day in the future is refused", x.call("PATCH", f"/time/{mine}", {"started_at": future})[0] == 400)
+    expect("someone else's entry can't be fixed without time.manage", x.call("PATCH", f"/time/{theirs}", {"note": "x"})[0] == 403)
+    expect("nor deleted", x.call("DELETE", f"/time/{theirs}")[0] == 403)
+    expect("an editor can't fix others' either", e.call("PATCH", f"/time/{mine}", {"note": "x"})[0] == 403)
+    o.ok("PATCH", f"/roles/{role}", {"permissions": ["time.log", "analytics.view"]})
+    people = x.ok("GET", f"/boards/{board}/analytics?days=30")["time"]["people"]
+    expect("without time.view, Analytics shows only your own time per person", [p["user_id"] for p in people] == [x.id])
+    expect("with it, everyone's", len(o.ok("GET", f"/boards/{board}/analytics?days=30")["time"]["people"]) >= 2)
+    o.ok("PATCH", f"/roles/{role}", {"permissions": ["time.log"]})
+    expect("the estimate needs time.estimate", x.call("PATCH", f"/cards/{card2}", {"estimate_minutes": 90})[0] == 403)
+    expect("time.log doesn't open the timesheet's estimate", x.ok("GET", f"/cards/{card2}/time")["can_estimate"] is False)
+    o.ok("PATCH", f"/roles/{role}", {"permissions": ["time.log", "time.estimate", "time.manage"]})
+    expect("time.estimate allows the estimate without card editing", x.call("PATCH", f"/cards/{card2}", {"estimate_minutes": 90})[0] == 200)
+    expect("but not the title", x.call("PATCH", f"/cards/{card2}", {"title": "nope"})[0] == 403)
+    expect("time.manage fixes anyone's entry", x.call("PATCH", f"/time/{theirs}", {"note": "fixed by manager"})[0] == 200)
+    t = x.ok("GET", f"/cards/{card2}/time")
+    expect("and reports it", t["can_manage"] is True and t["can_estimate"] is True)
+    expect("and deletes it", x.call("DELETE", f"/time/{theirs}")[0] == 200)
+    # "own cards only" narrows the estimate to cards the member owns
+    o.ok("PATCH", f"/roles/{role}", {"own_cards_only": True})
+    expect("an own-cards-only role can't set others' estimates", x.call("PATCH", f"/cards/{card}", {"estimate_minutes": 30})[0] == 403)
+    expect("and the timesheet says so", x.ok("GET", f"/cards/{card}/time")["can_estimate"] is False)
+    o.ok("PATCH", f"/cards/{card2}", {"estimate_minutes": 60})
+    x.ok("DELETE", f"/time/{mine}")
+    o.ok("PATCH", f"/boards/{board}/members/{x.id}", {"role_id": f["role_viewer"]})
+    o.ok("DELETE", f"/roles/{role}")
     return n[0], problems
 
 

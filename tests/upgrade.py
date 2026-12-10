@@ -120,6 +120,11 @@ def check(path: str) -> int:
     uc = next((c for c in (ub or {}).get("cards", []) if c.get("id") == s["user_card"]), {}) if st == 200 and isinstance(ub, dict) else {}
     expect("another person's card is owned by them", uc.get("owner_id") == s["user_id"], (st, uc.get("owner_id")))
     expect("columns start unlinked", all(not l.get("status_ids") for l in (board or {}).get("lists", [])) if isinstance(board, dict) else False)
+    # 0.5.3: timesheet permissions; existing roles keep what they could do
+    roles = {r.get("name"): r.get("permissions", []) for r in (board or {}).get("roles", [])} if isinstance(board, dict) else {}
+    expect("every role may still see time entries", bool(roles) and all("time.view" in p for p in roles.values()), roles)
+    expect("editors may still set estimates", "time.estimate" in roles.get("Editor", []) and "time.manage" not in roles.get("Editor", []), roles.get("Editor"))
+    expect("admins may still fix anyone's time", "time.manage" in roles.get("Admin", []), roles.get("Admin"))
     st, tl = admin.call("GET", f"/cards/{s['card']}/timeline")
     expect("comment kept", st == 200 and s["comment"] in json.dumps(tl), st)
     try:

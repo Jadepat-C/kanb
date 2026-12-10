@@ -12,6 +12,7 @@ import {
   Eye,
   FileText,
   History,
+  Info,
   Image as ImageIcon,
   Minus,
   MoreHorizontal,
@@ -19,6 +20,7 @@ import {
   Pencil,
   Plus,
   Tag,
+  Timer,
   Trash2,
   Upload,
   Users,
@@ -37,7 +39,8 @@ import type { Attachment, CardDetail, CardSummary, Label, TimelineItem } from '.
 import { CardContextMenu } from './CardMenu'
 import { Stars } from './CardTile'
 import { useCalendarPick } from './CalendarFeed'
-import { TimeSection } from './TimeTracking'
+import { Timesheet, useCardTime } from './TimeTracking'
+import { fmtMinutes } from '../lib/time'
 import { DateTimeInput } from './DateInput'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ask } from './dialogs'
@@ -71,6 +74,8 @@ export function CardModal({
   const summary = b.data!.cards.find((c) => c.id === cardId)
   const q = useQuery({ queryKey: ['card', cardId], queryFn: () => api.get<CardDetail>(`/cards/${cardId}`), retry: false })
   const [uploads, setUploads] = useState<{ name: string; pct: number }[]>([])
+  // Activity / Timesheet tab under the description; the sidebar's time links open the Timesheet
+  const [tab, setTab] = useState<CardTab>('activity')
   const [dragOver, setDragOver] = useState(false)
   const canEdit = b.canCard('cards.edit', summary)
 
@@ -137,6 +142,10 @@ export function CardModal({
         <RDialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
         <RDialog.Content
           aria-describedby={undefined}
+          // Esc inside an inline form (e.g. fixing a time entry) closes that form, not the card
+          onEscapeKeyDown={(e) => {
+            if ((e.target as HTMLElement | null)?.closest?.('[data-esc-closes]')) e.preventDefault()
+          }}
           onPointerDownOutside={(e) => {
             // ignore clicks inside portaled popovers
             if ((e.target as HTMLElement).closest('[data-radix-popper-content-wrapper]')) e.preventDefault()
@@ -255,10 +264,18 @@ export function CardModal({
                     dragOver={dragOver}
                   />
 
-                  <Activity cardId={cardId} b={b} uploader={uploader} />
+                  <Activity
+                    cardId={cardId}
+                    b={b}
+                    uploader={uploader}
+                    tab={tab}
+                    onTab={setTab}
+                    patch={(p) => patch.mutate(p)}
+                    details={<CardInfo cardId={cardId} card={q.data!.card} b={b} patch={(p) => patch.mutate(p)} onGone={onClose} />}
+                  />
                 </div>
 
-                <Sidebar key={cardId} cardId={cardId} detail={q.data!} b={b} patch={(p) => patch.mutate(p)} onArchived={onClose} />
+                <Sidebar key={cardId} cardId={cardId} detail={q.data!} b={b} patch={(p) => patch.mutate(p)} />
               </div>
             </>
           )}
@@ -428,7 +445,54 @@ function Attachments({
   )
 }
 
-function Activity({ cardId, b, uploader }: { cardId: string; b: BoardHelpers; uploader: Uploader }) {
+type CardTab = 'activity' | 'timesheet' | 'details'
+
+/** The tab bar over comments/history and the timesheet; the timesheet tab shows the time logged so far. */
+function CardTabs({ cardId, tab, onTab, action }: { cardId: string; tab: CardTab; onTab: (t: CardTab) => void; action?: ReactNode }) {
+  const { t } = useTranslation()
+  const total = useCardTime(cardId).data?.total_minutes ?? 0
+  const tabCls = (on: boolean) =>
+    clsx(
+      'flex items-center gap-1.5 border-b-2 px-1 pb-1.5 text-sm cursor-pointer',
+      on ? 'border-[var(--color-accent)] font-semibold' : 'border-transparent text-muted hover:text-[var(--text)]',
+    )
+  return (
+    <div className="mb-3 flex items-end gap-4 border-b border-line">
+      <div role="tablist" aria-label={t('card.tabs')} className="-mb-px flex gap-4">
+        <button role="tab" id="tab-activity" aria-selected={tab === 'activity'} aria-controls="panel-activity" className={tabCls(tab === 'activity')} onClick={() => onTab('activity')}>
+          <History size={15} /> {t('card.activity')}
+        </button>
+        <button role="tab" id="tab-timesheet" aria-selected={tab === 'timesheet'} aria-controls="panel-timesheet" className={tabCls(tab === 'timesheet')} onClick={() => onTab('timesheet')}>
+          <Timer size={15} /> {t('time.sheet')}
+          {total > 0 && <span className="rounded-full bg-black/5 px-1.5 text-xs font-medium tabular-nums dark:bg-white/10">{fmtMinutes(total)}</span>}
+        </button>
+        <button role="tab" id="tab-details" aria-selected={tab === 'details'} aria-controls="panel-details" className={tabCls(tab === 'details')} onClick={() => onTab('details')}>
+          <Info size={15} /> {t('card.details')}
+        </button>
+      </div>
+      {action && <div className="ml-auto pb-1.5">{action}</div>}
+    </div>
+  )
+}
+
+function Activity({
+  cardId,
+  b,
+  uploader,
+  tab,
+  onTab,
+  patch,
+  details,
+}: {
+  cardId: string
+  b: BoardHelpers
+  uploader: Uploader
+  tab: CardTab
+  onTab: (t: CardTab) => void
+  patch: (p: Record<string, unknown>) => void
+  /** the Details tab's content */
+  details: ReactNode
+}) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const { data: me } = useMe()
@@ -468,17 +532,27 @@ function Activity({ cardId, b, uploader }: { cardId: string; b: BoardHelpers; up
   const color = (id: string | null, server?: string | null) => server || (id && b.members.get(id)?.avatar_color) || '#a1a1aa'
   const items = (q.data ?? []).filter((i) => showEvents || i.type === 'comment')
 
+  // both panels stay mounted (hidden when not shown), so a half-written comment or log form survives a tab switch
   return (
-    <Section
-      icon={<History size={15} />}
-      title={t('card.activity')}
-      action={
-        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted">
-          <input type="checkbox" checked={showEvents} onChange={(e) => setShowEvents(e.target.checked)} className="accent-[var(--color-accent)]" />
-          {t('card.activity')}
-        </label>
-      }
-    >
+    <section>
+      <CardTabs
+        cardId={cardId}
+        tab={tab}
+        onTab={onTab}
+        action={
+          tab === 'activity' && <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted">
+            <input type="checkbox" checked={showEvents} onChange={(e) => setShowEvents(e.target.checked)} className="accent-[var(--color-accent)]" />
+            {t('card.showHistory')}
+          </label>
+        }
+      />
+      <div role="tabpanel" id="panel-timesheet" aria-labelledby="tab-timesheet" hidden={tab !== 'timesheet'}>
+        <Timesheet cardId={cardId} patch={patch} />
+      </div>
+      <div role="tabpanel" id="panel-details" aria-labelledby="tab-details" hidden={tab !== 'details'}>
+        {details}
+      </div>
+      <div role="tabpanel" id="panel-activity" aria-labelledby="tab-activity" hidden={tab !== 'activity'}>
       {b.can('comments.create') && me && (
         <div className="mb-4 flex gap-3">
           <Avatar name={label(me)} color={me.avatar_color} src={avatarUrl(me.avatar_id)} size={30} />
@@ -564,7 +638,8 @@ function Activity({ cardId, b, uploader }: { cardId: string; b: BoardHelpers; up
           ),
         )}
       </ol>
-    </Section>
+      </div>
+    </section>
   )
 }
 
@@ -669,13 +744,11 @@ function Sidebar({
   detail,
   b,
   patch,
-  onArchived,
 }: {
   cardId: string
   detail: CardDetail
   b: BoardHelpers
   patch: (p: Record<string, unknown>) => void
-  onArchived: () => void
 }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -719,21 +792,12 @@ function Sidebar({
       )
       .then(() => (settle(), refresh()))
   }
-  const archive = useMutation({
-    mutationFn: () => api.del(`/cards/${cardId}`),
-    onSuccess: () => {
-      refresh()
-      toastSuccess(t('toast.archived', { title: card.title }))
-      onArchived()
-    },
-    onError: toastError,
-  })
   const toggle = (arr: string[], id: string) => (arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id])
-  const [purging, setPurging] = useState(false)
 
   return (
     <aside className="space-y-4 text-sm">
-      <Prop label={t('card.column')}>
+      {/* same label height as the section headings on the left, so the column box lines up with the description box */}
+      <Prop label={t('card.column')} heading>
         <select
           value={card.list_id}
           disabled={!b.canCard('cards.move', card)}
@@ -917,34 +981,62 @@ function Sidebar({
         </Prop>
       )}
 
-      <TimeSection cardId={cardId} canEditEstimate={canEdit} patch={patch} />
-
       <CalendarPickButton cardId={cardId} />
 
       <Dependencies cardId={cardId} b={b} />
 
+      {detail.attachments.length === 0 && !b.canCard('attachments.upload', card) ? null : (
+        <p className="flex items-center gap-1 text-[11px] text-muted">
+          <ImageIcon size={12} /> {t('card.markdownHint')}
+        </p>
+      )}
+    </aside>
+  )
+}
+
+/** The Details tab: the card's colour, when it was created and changed, and archiving or deleting it. */
+function CardInfo({ cardId, card, b, patch, onGone }: { cardId: string; card: CardDetail['card']; b: BoardHelpers; patch: (p: Record<string, unknown>) => void; onGone: () => void }) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const boardId = b.data!.board.id
+  const canEdit = b.canCard('cards.edit', card)
+  const canArchive = b.canCard('cards.archive', card)
+  const canDelete = b.canCard('cards.delete', card)
+  const [purging, setPurging] = useState(false)
+  const archive = useMutation({
+    mutationFn: () => api.del(`/cards/${cardId}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['board', boardId] })
+      toastSuccess(t('toast.archived', { title: card.title }))
+      onGone()
+    },
+    onError: toastError,
+  })
+  const creator = card.created_by_name || (card.created_by && b.members.get(card.created_by) ? label(b.members.get(card.created_by)!) : null)
+  return (
+    <div className="space-y-5" data-testid="card-details">
       <Prop label={t('card.color')}>
         <ColorPicker value={card.color} allowNone onChange={(color) => canEdit && patch({ color })} />
       </Prop>
 
-      <div className="space-y-0.5 border-t border-line pt-3 text-xs text-muted">
-        <div>
-          {t('card.created')}: {fmtDate(card.created_at, true)}
-          {(card.created_by_name || (card.created_by && b.members.get(card.created_by))) &&
-            ` · ${card.created_by_name || label(b.members.get(card.created_by!)!)}`}
-        </div>
-        <div>
-          {t('card.updated')}: {fmtRelative(card.updated_at)}
-        </div>
-      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        <dt className="text-muted">{t('card.created')}</dt>
+        <dd>
+          {fmtDate(card.created_at, true)}
+          {creator && <span className="text-muted"> · {creator}</span>}
+        </dd>
+        <dt className="text-muted">{t('card.updated')}</dt>
+        <dd title={fmtDate(card.updated_at, true)}>
+          {fmtDate(card.updated_at, true)} <span className="text-muted">({fmtRelative(card.updated_at)})</span>
+        </dd>
+      </dl>
 
-      {(b.canCard('cards.archive', card) || b.canCard('cards.delete', card)) && (
-        <div className="space-y-1.5">
-          {b.canCard('cards.archive', card) && (
+      {(canArchive || canDelete) && (
+        <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+          {canArchive && (
             <Button
               variant="outline"
               size="sm"
-              className="w-full"
               onClick={async () =>
                 (await ask({ title: t('card.archive'), message: t('card.archiveConfirm'), confirmLabel: t('card.archive') })) && archive.mutate()
               }
@@ -952,8 +1044,8 @@ function Sidebar({
               <Archive size={14} /> {t('card.archive')}
             </Button>
           )}
-          {b.canCard('cards.delete', card) && (
-            <Button variant="outline" size="sm" className="w-full text-red-600" onClick={() => setPurging(true)}>
+          {canDelete && (
+            <Button variant="outline" size="sm" className="text-red-600" onClick={() => setPurging(true)}>
               <Trash2 size={14} /> {t('archive.deleteForever')}
             </Button>
           )}
@@ -966,27 +1058,22 @@ function Sidebar({
           confirmLabel={t('archive.deleteForever')}
           onConfirm={() =>
             api.del(`/cards/${cardId}/permanent`).then(() => {
-              qc.invalidateQueries({ queryKey: ['board', data.board.id] })
+              qc.invalidateQueries({ queryKey: ['board', boardId] })
               toastSuccess(t('toast.deleted'))
-              onArchived()
+              onGone()
             }, toastError)
           }
           onClose={() => setPurging(false)}
         />
       )}
-      {detail.attachments.length === 0 && !b.canCard('attachments.upload', card) ? null : (
-        <p className="flex items-center gap-1 text-[11px] text-muted">
-          <ImageIcon size={12} /> {t('card.markdownHint')}
-        </p>
-      )}
-    </aside>
+    </div>
   )
 }
 
-function Prop({ label, children }: { label: string; children: ReactNode }) {
+function Prop({ label, heading, children }: { label: string; heading?: boolean; children: ReactNode }) {
   return (
     <div>
-      <div className="mb-1 text-xs font-medium text-muted">{label}</div>
+      <div className={clsx('text-xs font-medium text-muted', heading ? 'mb-2 flex h-5 items-center' : 'mb-1')}>{label}</div>
       {children}
     </div>
   )

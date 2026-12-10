@@ -43,7 +43,7 @@ The browser app uses a session cookie instead. A request with `Authorization: Be
   | 409 | conflicts with what's there (`username_taken`, `timer_running`, …) |
   | 413 | too large (`too_large`), or the server's storage is full (`storage_full`) |
   | 429 | too many attempts: `{"error": "too_many_attempts", "retry_after": <seconds>}`, plus a `Retry-After` header |
-  | 503 | `files_unavailable`: a standby server (see the README) has no file store, so attachments and pictures are unavailable |
+  | 503 | `files_unavailable`: a standby server ([A standby copy](https://github.com/Jadepat-C/kanb/wiki/Standby-Copy)) has no file store, so attachments and pictures are unavailable |
   | 503 | `file_on_main_server`: a standby server that takes new uploads; this file is from before its copy and is on the main server only |
 
 - Rate limits apply to signing in, password resets, sign-ups and single sign-on, per address and per account. The
@@ -124,7 +124,7 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 | DELETE | `/boards/{id}/permanent` | board.delete | delete for good, with all its cards and files |
 | PUT | `/boards-order` | signed in | your own order of the boards list: `{ids}` |
 | GET | `/boards/{id}/export` | member | `?format=csv`, `json` or `zip` (with every file) |
-| GET | `/boards/{id}/analytics` | analytics.view | KPIs, `?days=7|30|90|180|365` |
+| GET | `/boards/{id}/analytics` | analytics.view | KPIs, `?days=7|30|90|180|365`. Time per person (`time.people`) lists only your own without time.view |
 | GET, PUT | `/boards/{id}/share` | board.manage | the public read-only link: `{enabled?, comments?, files?, reset?}` |
 | GET | `/boards/{id}/ws` | member | live updates (WebSocket; browser session only) |
 | POST | `/boards/{id}/save-as-template` | may create boards | save the board's structure as a board template |
@@ -156,7 +156,7 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 |---|---|---|---|
 | POST | `/lists/{id}/cards` | cards.create | `{title, description?, at?: "top"|"bottom", due_at?, template_id?}` |
 | GET | `/cards/{id}` | member | the card, its attachments, and whether you watch it |
-| PATCH | `/cards/{id}` | cards.edit / cards.status / cards.due | `{title?, description?, priority?, color?, status_id?, start_at?, due_at?, remind_minutes?, estimate_minutes?, owner_id?}`; `owner_id` (cards.edit) hands the card to another board member (not null). Cards carry `owner_id`: it starts as the creator, and "own cards only" roles are limited to cards they own; with `status_id`, `list_id` picks the column to move to when that status is linked to several (default: the first active one; a card already in one stays) |
+| PATCH | `/cards/{id}` | cards.edit / cards.status / cards.due / time.estimate | `{title?, description?, priority?, color?, status_id?, start_at?, due_at?, remind_minutes?, estimate_minutes?, owner_id?}`; `estimate_minutes` needs time.estimate; `owner_id` (cards.edit) hands the card to another board member (not null). Cards carry `owner_id`: it starts as the creator, and "own cards only" roles are limited to cards they own; with `status_id`, `list_id` picks the column to move to when that status is linked to several (default: the first active one; a card already in one stays) |
 | POST | `/cards/{id}/move` | cards.move | `{list_id, index, status_id?}`; `status_id` picks the status when the column is linked to several |
 | PUT | `/cards/{id}/labels` | cards.labels | the card's labels: `{ids}` |
 | PUT | `/cards/{id}/assignees` | cards.assign | the card's assignees: `{ids}` (board members only) |
@@ -191,13 +191,13 @@ is `{done, failed: [{id, error}]}`.
 
 | Method | Path | Needs | What it does |
 |---|---|---|---|
-| GET | `/cards/{id}/time` | member | entries, total and estimate |
+| GET | `/cards/{id}/time` | member | entries, total and estimate. Without time.view, `entries` holds only your own (`can_view_all: false`); the total still counts everyone's |
 | POST | `/cards/{id}/time` | time.log | time entered by hand: `{minutes, started_at?, note?}` |
 | POST | `/cards/{id}/time/start` | time.log | start your timer here (one runs at a time; another is stopped and logged first) |
 | POST | `/me/timer/stop` | signed in | stop your timer: `{minutes?, note?}` (`minutes` corrects a timer that ran on) |
 | GET | `/me/timer` | signed in | your running timer, or `null` |
-| PATCH | `/time/{id}` | your own entry with time.log, or board.manage | `{minutes?, started_at?, note?}` |
-| DELETE | `/time/{id}` | your own entry with time.log, or board.manage | delete |
+| PATCH | `/time/{id}` | your own entry with time.log, or time.manage | `{minutes?, started_at?, note?}` (a running entry: `note` only) |
+| DELETE | `/time/{id}` | your own entry with time.log, or time.manage | delete |
 
 ### Templates and recurring cards
 

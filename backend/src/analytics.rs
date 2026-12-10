@@ -148,7 +148,10 @@ const BASE: &str = "WITH c AS (
     WHERE c.board_id = $1)";
 
 pub async fn board(State(state): State<AppState>, CurrentUser(u): CurrentUser, Path(board_id): Path<Uuid>, Query(q): Query<AnalyticsQuery>) -> AppResult<Response> {
-    board_access(&state.db, &u, board_id).await?.require(perms::ANALYTICS_VIEW)?;
+    let access = board_access(&state.db, &u, board_id).await?;
+    access.require(perms::ANALYTICS_VIEW)?;
+    // without "See everyone's time", time per person shows only one's own (the totals stay)
+    let time_view_all = access.can(perms::TIME_VIEW);
     let days = match q.days.unwrap_or(90) {
         d @ (7 | 30 | 90 | 180 | 365) => d,
         _ => 90,
@@ -353,7 +356,7 @@ pub async fn board(State(state): State<AppState>, CurrentUser(u): CurrentUser, P
     .await?;
     let time = json!({
         "total_minutes": time_people.iter().map(|p| p.4).sum::<i64>(),
-        "people": time_people.iter().map(|(id, name, color, avatar, m)| json!({ "user_id": id, "name": name, "color": color, "avatar_id": avatar, "minutes": m })).collect::<Vec<_>>(),
+        "people": time_people.iter().filter(|p| time_view_all || p.0 == u.id).map(|(id, name, color, avatar, m)| json!({ "user_id": id, "name": name, "color": color, "avatar_id": avatar, "minutes": m })).collect::<Vec<_>>(),
         "cards": time_cards.iter().map(|(id, number, title, m, est)| json!({ "id": id, "number": number, "title": title, "minutes": m, "estimate_minutes": est })).collect::<Vec<_>>(),
         // finished cards that had an estimate: how many, estimated vs logged
         "estimated": { "cards": est_cards, "estimate_minutes": est_minutes, "logged_minutes": est_logged },
