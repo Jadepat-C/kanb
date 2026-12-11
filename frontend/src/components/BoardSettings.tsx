@@ -23,6 +23,7 @@ import { copyText } from '../lib/clipboard'
 import { DROP, MItem, MSep } from './menu'
 import { Avatar, Button, ColorPicker, ColorSwatch, Dialog, Field, Input, Menu, MenuContent, MenuTrigger, Toggle } from './ui'
 import { useDepartmentName } from '../lib/departments'
+import { PersonHover } from './PersonCard'
 
 type Tab = 'general' | 'members' | 'roles' | 'statuses' | 'labels' | 'templates' | 'notifications' | 'share' | 'archive'
 
@@ -381,9 +382,15 @@ function Members({ b, boardId }: { b: BoardHelpers; boardId: string }) {
       <div className="divide-y divide-[var(--border)] rounded-lg border border-line">
         {data.members.map((m) => (
           <div key={m.user_id} className="flex items-center gap-3 px-3 py-2">
-            <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={28} />
+            <PersonHover userId={m.user_id}>
+              <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={28} tip={false} />
+            </PersonHover>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium">{m.display_name}</div>
+              <div className="truncate text-sm font-medium">
+                <PersonHover userId={m.user_id} className="max-w-full">
+                  <span className="truncate">{m.display_name}</span>
+                </PersonHover>
+              </div>
               <div className="text-xs text-muted">
                 @{m.username}
                 {deptName(m.department_id) && ` · ${deptName(m.department_id)}`}

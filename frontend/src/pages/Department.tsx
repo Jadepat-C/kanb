@@ -14,6 +14,7 @@ import { useMe } from '../lib/auth'
 import { useDepartments } from '../lib/departments'
 import { fmtRelative } from '../lib/prefs'
 import { avatarUrl, label } from '../lib/user'
+import { PersonHover } from '../components/PersonCard'
 
 const PERMS = ['dept.edit', 'dept.members', 'dept.boards'] as const
 type Perm = (typeof PERMS)[number]
@@ -219,7 +220,9 @@ function Members({ d }: { d: Manage }) {
           const options = canChange ? [...assignable, ...(current && !assignable.includes(current) ? [current] : [])] : current ? [current] : []
           return (
             <li key={m.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
-              <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={28} />
+              <PersonHover userId={m.id}>
+                <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={28} tip={false} />
+              </PersonHover>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm">
                   {m.display_name}

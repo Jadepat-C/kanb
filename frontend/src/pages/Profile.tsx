@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { MyDaySettings } from '../components/MyDay'
+import { ContactFields, contactDraft, contactPatch } from '../components/ContactInfo'
 import { Bell, CalendarDays, Camera, Code, KeyRound, Sun, Trash2, UserRound } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +28,7 @@ export function Profile() {
   const [name, setName] = useState(me?.display_name ?? '')
   const [email, setEmail] = useState(me?.email ?? '')
   const [color, setColor] = useState<string | null>(me?.avatar_color ?? null)
+  const [contact, setContact] = useState(() => (me ? contactDraft(me) : null))
   const [cur, setCur] = useState('')
   const [next, setNext] = useState('')
   const [next2, setNext2] = useState('')
@@ -37,8 +39,15 @@ export function Profile() {
         display_name: name,
         email,
         avatar_color: color,
+        ...(me ? contactPatch(contact ?? contactDraft(me)) : {}),
       }),
-    onSuccess: (u) => (qc.setQueryData(['me'], u), toast(t('common.saved'))),
+    onSuccess: (u) => {
+      qc.setQueryData(['me'], u)
+      qc.invalidateQueries({ queryKey: ['person-card', u.id] })
+      // show what was kept (trimmed, empty rows dropped)
+      setContact(contactDraft(u))
+      toast(t('common.saved'))
+    },
     onError: toastError,
   })
   const pw = useMutation({
@@ -130,6 +139,7 @@ export function Profile() {
                 </select>
               </Field>
             </div>
+            <ContactFields me={me} value={contact ?? contactDraft(me)} onChange={setContact} />
             <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}>
               {t('common.save')}
             </Button>

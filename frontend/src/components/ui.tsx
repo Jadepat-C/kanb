@@ -74,7 +74,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   )
 }
 
-export function Avatar({ name, color, size = 24, src }: { name: string; color: string; size?: number; src?: string | null }) {
+export function Avatar({ name, color, size = 24, src, tip = true }: { name: string; color: string; size?: number; src?: string | null; tip?: boolean }) {
   const [broken, setBroken] = useState(false)
   // initials from the display name only (labels look like "Name · @username")
   const initials = [...name.split(' · ')[0].trim()].slice(0, 2).join('').toUpperCase()
@@ -83,7 +83,7 @@ export function Avatar({ name, color, size = 24, src }: { name: string; color: s
       <img
         src={src}
         alt=""
-        title={name}
+        title={tip ? name : undefined}
         onError={() => setBroken(true)}
         className="inline-block shrink-0 rounded-full bg-[var(--surface-2)] object-cover ring-2 ring-[var(--surface)]"
         style={{ width: size, height: size }}
@@ -91,7 +91,7 @@ export function Avatar({ name, color, size = 24, src }: { name: string; color: s
     )
   return (
     <span
-      title={name}
+      title={tip ? name : undefined}
       className="inline-flex shrink-0 items-center justify-center rounded-full font-medium text-white ring-2 ring-[var(--surface)]"
       style={{ background: color, width: size, height: size, fontSize: size * 0.42 }}
     >

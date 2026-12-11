@@ -12,6 +12,7 @@ import { TimeInput } from './DateInput'
 import { ask } from './dialogs'
 import { toastError, toastSuccess } from './toast'
 import { Avatar, Button, Dialog, Field, Input, Toggle } from './ui'
+import { PersonHover } from './PersonCard'
 
 export interface Recurrence {
   id: string
@@ -85,7 +86,9 @@ export function RecurringCards({ b, boardId }: { b: BoardHelpers; boardId: strin
                 </div>
                 <span className="flex -space-x-1.5">
                   {r.assignee_ids.map((id) => b.members.get(id)).filter(Boolean).slice(0, 3).map((m) => (
-                    <Avatar key={m!.user_id} name={label(m!)} color={m!.avatar_color} src={avatarUrl(m!.avatar_id)} size={20} />
+                    <PersonHover key={m!.user_id} userId={m!.user_id}>
+                      <Avatar name={label(m!)} color={m!.avatar_color} src={avatarUrl(m!.avatar_id)} size={20} tip={false} />
+                    </PersonHover>
                   ))}
                 </span>
                 {can && (

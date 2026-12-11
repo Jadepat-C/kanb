@@ -31,7 +31,19 @@ export interface User {
   department_perms: string[]
   /** "My day" choices; {} until changed (see lib/myday.ts for the defaults) */
   my_day: Partial<MyDayPrefs>
+  /** contact info for the profile card */
+  phone: string | null
+  /** its country calling code, e.g. '+66' */
+  phone_code: string | null
+  contact_links: ContactLink[]
+  show_email: boolean
   created_at: string
+}
+
+/** Another way to reach someone, e.g. { label: 'LINE', value: '@ann' } (up to 3). */
+export interface ContactLink {
+  label: string
+  value: string
 }
 
 export interface MyDayPrefs {

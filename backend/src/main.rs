@@ -373,6 +373,7 @@ async fn serve(db: PgPool, config: Config) -> anyhow::Result<()> {
         .route("/me/avatar", post(avatars::upload).delete(avatars::remove).layer(DefaultBodyLimit::max(11 * 1024 * 1024)))
         .route("/avatars/{id}", get(avatars::serve))
         .route("/users", get(admin::directory))
+        .route("/users/{id}/card", get(admin::profile_card))
         .route("/departments", get(departments::list))
         .route("/departments/{id}", patch(departments::edit))
         .route("/departments/{id}/manage", get(departments::manage))

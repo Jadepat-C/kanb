@@ -651,6 +651,19 @@ const en = {
     without_one: '{{count}} active person has no department.', without_other: '{{count}} active people have no department.',
     setByAdmin: 'Set by an administrator.',
   },
+  contact: {
+    title: 'Contact info', hint: 'Shown on your profile card, which everyone who can sign in to Kanb sees when they hover over your name or picture.',
+    showEmail: 'Show my email on my profile card', noEmail: 'no email set', phone: 'Phone', countryCode: 'Country code', noCode: 'Code', number: 'Phone number',
+    others: 'Other ways to reach you (up to {{max}})', kind: 'App or service', value: 'ID, number or link', quick: 'Quick fill, or type any other:', add: 'Add a way to reach you',
+    kindOf: 'Way to reach you {{n}}: app', valueOf: 'Way to reach you {{n}}: ID or link', removeOf: 'Remove way to reach you {{n}}',
+    edit: 'Edit your contact info',
+  },
+  person: {
+    you: 'You', superAdmin: 'Super admin', inactive: 'Deactivated', gone: 'This account no longer exists.',
+    boardRole: 'On this board:', openCards_one: '{{count}} open card assigned on boards you share', openCards_other: '{{count}} open cards assigned on boards you share',
+    myOpenCards_one: '{{count}} open card assigned to you', myOpenCards_other: '{{count}} open cards assigned to you',
+    sharedBoards_one: '{{count}} board together:', sharedBoards_other: '{{count}} boards together:', andMore: 'and {{count}} more', joined: 'Joined {{date}}',
+  },
   dept: {
     pick: 'Department', none: 'You’re not in a department, or your role there doesn’t allow anything here.', noDepartments: 'No departments yet. Create them in Admin → Departments.',
     members: 'Members', roles: 'Roles', boards: 'Boards', settings: 'Settings',
@@ -1375,6 +1388,19 @@ const th: Dict = {
     deleteTitle: 'ลบ “{{name}}” หรือไม่?', deleteMsg_other: 'มี {{count}} คนในแผนกนี้ บัญชีของพวกเขายังอยู่ เพียงแต่จะไม่มีแผนก',
     without_other: 'มี {{count}} คนที่ยังไม่มีแผนก',
     setByAdmin: 'ผู้ดูแลระบบเป็นผู้กำหนด',
+  },
+  contact: {
+    title: 'ข้อมูลติดต่อ', hint: 'แสดงในการ์ดโปรไฟล์ของคุณ ซึ่งทุกคนที่เข้าสู่ระบบ Kanb ได้จะเห็นเมื่อชี้ที่ชื่อหรือรูปของคุณ',
+    showEmail: 'แสดงอีเมลในการ์ดโปรไฟล์', noEmail: 'ยังไม่ได้ตั้งอีเมล', phone: 'โทรศัพท์', countryCode: 'รหัสประเทศ', noCode: 'รหัส', number: 'หมายเลขโทรศัพท์',
+    others: 'ช่องทางติดต่ออื่น (สูงสุด {{max}} ช่องทาง)', kind: 'แอปหรือบริการ', value: 'ไอดี เบอร์ หรือลิงก์', quick: 'เลือกด่วน หรือพิมพ์ชื่ออื่นเองได้:', add: 'เพิ่มช่องทางติดต่อ',
+    kindOf: 'ช่องทางที่ {{n}}: แอป', valueOf: 'ช่องทางที่ {{n}}: ไอดีหรือลิงก์', removeOf: 'ลบช่องทางที่ {{n}}',
+    edit: 'แก้ไขข้อมูลติดต่อของคุณ',
+  },
+  person: {
+    you: 'คุณ', superAdmin: 'ผู้ดูแลระบบสูงสุด', inactive: 'ปิดใช้งาน', gone: 'บัญชีนี้ไม่มีอยู่แล้ว',
+    boardRole: 'ในบอร์ดนี้:', openCards_other: 'มีการ์ดที่ยังไม่เสร็จ {{count}} ใบในบอร์ดที่คุณอยู่ด้วยกัน',
+    myOpenCards_other: 'การ์ดที่ยังไม่เสร็จของคุณ {{count}} ใบ',
+    sharedBoards_other: 'อยู่บอร์ดเดียวกัน {{count}} บอร์ด:', andMore: 'และอีก {{count}} บอร์ด', joined: 'เข้าร่วมเมื่อ {{date}}',
   },
   dept: {
     pick: 'แผนก', none: 'คุณไม่ได้อยู่ในแผนก หรือบทบาทของคุณในแผนกไม่มีสิทธิ์ใดๆ ในหน้านี้', noDepartments: 'ยังไม่มีแผนก สร้างได้ที่ ผู้ดูแลระบบ → แผนก',

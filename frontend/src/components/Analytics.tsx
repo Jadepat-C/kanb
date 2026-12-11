@@ -9,6 +9,7 @@ import { fmtDate } from '../lib/prefs'
 import { avatarUrl } from '../lib/user'
 import { Avatar, Spinner } from './ui'
 import { fmtMinutes } from '../lib/time'
+import { PersonHover } from './PersonCard'
 
 interface Data {
   days: number
@@ -626,10 +627,10 @@ function People({ rows, unassigned }: { rows: Data['people']; unassigned: number
           {rows.map((p) => (
             <tr key={p.user_id} className="border-t border-line">
               <td className="py-1.5">
-                <span className="flex min-w-0 items-center gap-2">
-                  <Avatar name={p.name} color={p.color} src={avatarUrl(p.avatar_id)} size={22} />
+                <PersonHover userId={p.user_id} className="max-w-full gap-2">
+                  <Avatar name={p.name} color={p.color} src={avatarUrl(p.avatar_id)} size={22} tip={false} />
                   <span className="truncate">{p.name}</span>
-                </span>
+                </PersonHover>
               </td>
               <td className="py-1.5 text-right">{p.open}</td>
               <td className="py-1.5 text-right">

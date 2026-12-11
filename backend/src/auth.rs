@@ -59,6 +59,14 @@ pub struct User {
     pub department_perms: Vec<String>,
     /// "My day" choices (agenda::Prefs; {} = the defaults)
     pub my_day: serde_json::Value,
+    /// on the profile card, for everyone signed in
+    pub phone: Option<String>,
+    /// its country calling code, e.g. "+66"
+    pub phone_code: Option<String>,
+    /// [{label, value}], at most 3 (see `clean_contacts`)
+    pub contact_links: serde_json::Value,
+    /// the profile card shows the email too
+    pub show_email: bool,
     pub created_at: DateTime<Utc>,
 }
 
@@ -69,7 +77,7 @@ pub const USER_COLUMNS: &str = "id, username, display_name, email, is_super_admi
      (password_hash IS NOT NULL) AS has_password, department_id, department_role_id, \
      COALESCE((SELECT CASE WHEN dr.is_admin THEN ARRAY['dept.edit', 'dept.members', 'dept.boards'] ELSE dr.permissions END \
                FROM department_roles dr WHERE dr.id = department_role_id), '{}') AS department_perms, \
-     my_day, created_at";
+     my_day, phone, phone_code, contact_links, show_email, created_at";
 
 /// How a user's name is shown in history: "Name · @username"; deleted accounts read "[Deleted User] Name (username)".
 /// Use with the users table aliased as `u`.
@@ -431,6 +439,70 @@ pub struct UpdateMe {
     notify_email: Option<bool>,
     notify_events: Option<Vec<String>>,
     my_day: Option<crate::agenda::Prefs>,
+    /// "" clears it
+    phone: Option<String>,
+    /// e.g. "+66"; "" = none
+    phone_code: Option<String>,
+    contact_links: Option<Vec<ContactLink>>,
+    show_email: Option<bool>,
+}
+
+/// Another way to reach someone, e.g. {"label": "LINE", "value": "@ann"}.
+#[derive(Deserialize, Serialize)]
+pub struct ContactLink {
+    label: String,
+    value: String,
+}
+
+pub const MAX_CONTACT_LINKS: usize = 3;
+
+fn plain(s: &str) -> bool {
+    !s.chars().any(char::is_control)
+}
+
+/// Trimmed, empty rows dropped; at most 3; a label up to 30 characters and a value up to 200.
+pub fn clean_contacts(v: Vec<ContactLink>) -> AppResult<Vec<ContactLink>> {
+    let v: Vec<ContactLink> = v
+        .into_iter()
+        .map(|c| ContactLink { label: c.label.trim().to_string(), value: c.value.trim().to_string() })
+        .filter(|c| !c.label.is_empty() || !c.value.is_empty())
+        .collect();
+    if v.len() > MAX_CONTACT_LINKS {
+        return Err(AppError::BadRequest("too_many_contacts"));
+    }
+    for c in &v {
+        let (l, n) = (c.label.chars().count(), c.value.chars().count());
+        if l == 0 || n == 0 || l > 30 || n > 200 || !plain(&c.label) || !plain(&c.value) {
+            return Err(AppError::BadRequest("invalid_contact"));
+        }
+    }
+    Ok(v)
+}
+
+/// A country calling code: "+" and 1 to 4 digits; "" = none.
+pub fn clean_phone_code(c: &str) -> AppResult<Option<String>> {
+    let c = c.trim();
+    if c.is_empty() {
+        return Ok(None);
+    }
+    let digits = c.strip_prefix('+').unwrap_or(c);
+    if (1..=4).contains(&digits.len()) && digits.chars().all(|d| d.is_ascii_digit()) {
+        Ok(Some(format!("+{digits}")))
+    } else {
+        Err(AppError::BadRequest("invalid_phone_code"))
+    }
+}
+
+/// A phone number: digits with + - ( ) . # * x and spaces, up to 40 characters; "" = none.
+pub fn clean_phone(p: &str) -> AppResult<Option<String>> {
+    let p = p.trim();
+    if p.is_empty() {
+        return Ok(None);
+    }
+    let ok = p.chars().count() <= 40
+        && p.chars().any(|c| c.is_ascii_digit())
+        && p.chars().all(|c| c.is_ascii_digit() || " +-().#*xX".contains(c));
+    if ok { Ok(Some(p.to_string())) } else { Err(AppError::BadRequest("invalid_phone")) }
 }
 
 pub async fn update_me(
@@ -461,6 +533,9 @@ pub async fn update_me(
     if let Some(p) = &req.my_day {
         p.validate()?;
     }
+    let phone = req.phone.as_deref().map(clean_phone).transpose()?;
+    let phone_code = req.phone_code.as_deref().map(clean_phone_code).transpose()?;
+    let contacts = req.contact_links.map(clean_contacts).transpose()?;
     let email = normalize_email(req.email.clone())?;
     if let Some(Some(e)) = &email {
         ensure_email_free(&state.db, e, Some(u.id)).await?;
@@ -468,7 +543,10 @@ pub async fn update_me(
     let user: User = sqlx::query_as(sqlf!(
         "UPDATE users SET display_name = COALESCE($2, display_name), email = CASE WHEN $7 THEN $3 ELSE email END, \
          locale = COALESCE($4, locale), theme = COALESCE($5, theme), avatar_color = COALESCE($6, avatar_color), notify_email = COALESCE($8, notify_email), \
-         notify_events = COALESCE($9, notify_events), my_day = COALESCE($10, my_day), updated_at = now() WHERE id = $1 RETURNING {USER_COLUMNS}"
+         notify_events = COALESCE($9, notify_events), my_day = COALESCE($10, my_day), \
+         phone = CASE WHEN $11 THEN $12 ELSE phone END, contact_links = COALESCE($13, contact_links), show_email = COALESCE($14, show_email), \
+         phone_code = CASE WHEN $15 THEN $16 ELSE phone_code END, \
+         updated_at = now() WHERE id = $1 RETURNING {USER_COLUMNS}"
     ))
     .bind(u.id)
     .bind(req.display_name.map(|s| s.trim().to_string()))
@@ -481,6 +559,12 @@ pub async fn update_me(
     // known kinds only, kept in display order
     .bind(req.notify_events.map(|e| crate::notify::KINDS.iter().filter(|k| e.iter().any(|x| x == *k)).map(|k| k.to_string()).collect::<Vec<_>>()))
     .bind(req.my_day.map(|p| serde_json::to_value(p).unwrap_or_default()))
+    .bind(phone.is_some())
+    .bind(phone.flatten())
+    .bind(contacts.map(|c| serde_json::to_value(c).unwrap_or_default()))
+    .bind(req.show_email)
+    .bind(phone_code.is_some())
+    .bind(phone_code.flatten())
     .fetch_one(&state.db)
     .await?;
     Ok(Json(user))
@@ -789,5 +873,40 @@ mod device_tests {
         assert_eq!(device_name("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"), "Firefox on Linux");
         assert_eq!(device_name("Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36"), "Chrome on Android");
         assert_eq!(device_name("curl/8.0"), "Browser");
+    }
+}
+
+#[cfg(test)]
+mod contact_tests {
+    use super::*;
+
+    fn link(l: &str, v: &str) -> ContactLink {
+        ContactLink { label: l.into(), value: v.into() }
+    }
+
+    #[test]
+    fn phone_numbers() {
+        assert_eq!(clean_phone("  +66 (0)81-234-5678 ").unwrap().as_deref(), Some("+66 (0)81-234-5678"));
+        assert_eq!(clean_phone("02 123 4567 x12").unwrap().as_deref(), Some("02 123 4567 x12"));
+        assert!(clean_phone("").unwrap().is_none());
+        assert!(clean_phone("call me").is_err());
+        assert!(clean_phone("+-()").is_err());
+        assert!(clean_phone(&"1".repeat(41)).is_err());
+        assert_eq!(clean_phone_code(" 66 ").unwrap().as_deref(), Some("+66"));
+        assert_eq!(clean_phone_code("+1").unwrap().as_deref(), Some("+1"));
+        assert!(clean_phone_code("").unwrap().is_none());
+        assert!(clean_phone_code("+12345").is_err());
+        assert!(clean_phone_code("+6a").is_err());
+    }
+
+    #[test]
+    fn contact_links() {
+        let v = clean_contacts(vec![link(" LINE ", " @ann "), link("", ""), link("WhatsApp", "+66812345678")]).unwrap();
+        assert_eq!(v.len(), 2);
+        assert_eq!((v[0].label.as_str(), v[0].value.as_str()), ("LINE", "@ann"));
+        assert!(clean_contacts(vec![link("a", "1"), link("b", "2"), link("c", "3"), link("d", "4")]).is_err());
+        assert!(clean_contacts(vec![link("LINE", "")]).is_err());
+        assert!(clean_contacts(vec![link(&"x".repeat(31), "1")]).is_err());
+        assert!(clean_contacts(vec![link("LINE", "a\nb")]).is_err());
     }
 }
