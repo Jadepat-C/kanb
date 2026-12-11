@@ -7,7 +7,7 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
-## Unreleased
+## 0.5.4 (2026-12-11)
 
 ### New
 - **"Starts soon" reminders**, like "due soon" but before a card's start date: by default 1 day before, or choose
@@ -25,6 +25,12 @@ need configuration changes or break your data, and the image tag `:1` follows th
 - **Read archived cards.** Click a card in Board settings → Archive to open it read-only, with its history, timesheet
   and files, and restore it from there. A new permission, **View the archive**, decides who may see the archive and
   open archived cards; every existing role keeps it (migration `0041_bin_columns.sql`).
+
+### Changed
+- **Board title bar on one line.** "Assigned to me" and the label filter moved into the **Filters** button, whose
+  count includes them, and the board/calendar/Gantt/Analytics switch is now one dropdown. A long board name is cut
+  short with "…" (hover for the full name) instead of pushing the bar onto a second line. Phones keep the title on
+  its own line.
 
 ## 0.5.3 (2026-12-10)
 
