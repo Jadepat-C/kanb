@@ -6,6 +6,8 @@ export interface Department {
   name: string
   color: string
   members: number
+  /** people with "Manage members" may add and remove people */
+  members_managed: boolean
 }
 
 /** Every department (Admin → Departments), for names next to people and lanes. */

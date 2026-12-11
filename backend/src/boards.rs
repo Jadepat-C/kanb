@@ -1178,7 +1178,8 @@ async fn admin_audit(
     ip: Option<&str>,
     mut data: serde_json::Value,
 ) {
-    if !u.is_super_admin || access.role_id.is_some() {
+    // members' own changes stay in the board's history; this is for super admins and department managers
+    if access.role_id.is_some() {
         return;
     }
     if data.get("board_name").is_none() {

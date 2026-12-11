@@ -236,6 +236,15 @@ is `{done, failed: [{id, error}]}`.
 | GET | `/avatars/{id}` | signed in | a profile picture |
 | GET | `/users` | signed in | everyone active (for adding members): id, names, picture, department |
 | GET | `/departments` | signed in | the departments |
+| GET | `/departments/{id}/manage` | super admin, or a role there that allows something | the Department page: the department, its roles (the built-in admin role lists every permission), members with their `role_id`, and `my` (`permissions`, `admin`: may edit roles and give the admin role, `add_remove`) |
+| PATCH | `/departments/{id}` | dept.edit | `{name?, color?}` |
+| POST | `/departments/{id}/roles` | super admin or Department admin | `{name, permissions}`; permissions: `dept.edit`, `dept.members`, `dept.boards` |
+| PATCH, DELETE | `/department-roles/{id}` | super admin or Department admin | `{name?, permissions?}`; the admin role can be renamed but not changed or deleted; deleting a role makes its people plain members |
+| PUT | `/departments/{id}/members/{user}/role` | dept.members | `{role_id}` (null = plain member). Not your own; the admin role (giving it, or changing someone who has it) needs a Department admin; neither giving a role with permissions you don't have nor changing someone whose role has them |
+| GET | `/departments/{id}/candidates` | add and remove (below) | active people with no department |
+| POST | `/departments/{id}/members` | super admin, or dept.members when the department's `members_managed` is on | `{user_ids}`: adds people who have no department |
+| DELETE | `/departments/{id}/members/{user}` | as above | takes someone out (not yourself; not someone whose role allows more than yours; a Department admin only by an admin); their department role goes |
+| GET | `/departments/{id}/boards` | dept.boards | boards made by people in the department. `dept.boards` also gives full access to those boards, like a super admin |
 | GET, POST | `/me/contact-points` | signed in | your chat and webhook channels for notifications |
 | PATCH, DELETE | `/me/contact-points/{id}` | signed in | change, delete |
 | POST | `/me/contact-points/test` | signed in | send a test message |
@@ -289,7 +298,7 @@ is `{done, failed: [{id, error}]}`.
 | GET, DELETE | `/admin/users/{id}/sessions` | their devices; sign them out everywhere (and revoke their API tokens) |
 | DELETE | `/admin/sessions/{id}` | sign out one device |
 | POST | `/admin/departments` | new department: `{name, color?}` |
-| PATCH, DELETE | `/admin/departments/{id}` | rename / recolour, delete |
+| PATCH, DELETE | `/admin/departments/{id}` | `{name?, color?, members_managed?}` (may people with dept.members add and remove people), delete |
 | PUT | `/admin/departments/{id}/members` | `{add: [user ids], remove: [user ids]}` |
 | GET, PUT | `/admin/signups` | sign-up settings and who's waiting |
 | POST | `/admin/signups/approve`, `/admin/signups/reject` | `{ids}` |

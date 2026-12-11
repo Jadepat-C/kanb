@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Check, LayoutGrid, LayoutTemplate, Languages, LogOut, Monitor, Moon, ShieldCheck, Sun, UserCog } from 'lucide-react'
+import { Building2, CalendarDays, Check, LayoutGrid, LayoutTemplate, Languages, LogOut, Monitor, Moon, ShieldCheck, Sun, UserCog } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useNavigate } from 'react-router'
@@ -42,6 +42,7 @@ export function Layout() {
             <NavLink to="/" icon={<LayoutGrid size={15} />} text={t('nav.boards')} />
             <NavLink to="/calendar" icon={<CalendarDays size={15} />} text={t('nav.calendar')} />
             <NavLink to="/templates" icon={<LayoutTemplate size={15} />} text={t('nav.templates')} />
+            {(me.is_super_admin || me.department_perms.length > 0) && <NavLink to="/department" icon={<Building2 size={15} />} text={t('nav.department')} />}
           </nav>
         </div>
         <div className="flex min-w-0 flex-1 justify-center">

@@ -572,7 +572,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, tokens_flow):
+        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, tokens_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1353,6 +1353,98 @@ def bin_flow(w: World, f: dict):
     expect("a restored card opens again", o.call("POST", f"/cards/{card}/restore")[0] == 200 and x.call("GET", f"/cards/{card}")[0] == 200)
     o.ok("DELETE", f"/boards/{board}")
     o.ok("DELETE", f"/boards/{board}/permanent")
+    return n[0], problems
+
+
+def dept_page_flow(w: World, f: dict):
+    """The Department page: department roles and their permissions, who may give which role, adding and removing
+    people, and "Department boards" access."""
+    expect, problems, n = checker("department page")
+    a, o, e, v, x = w.admin, w.people["owner"], w.people["editor"], w.people["viewer"], w.extra
+    D = a.ok("POST", "/admin/departments", {"name": "authz deptpage " + RUN})["id"]
+    D2 = a.ok("POST", "/admin/departments", {"name": "authz deptpage two " + RUN})["id"]
+    m = a.ok("GET", f"/departments/{D}/manage")
+    admin_role = next((r for r in m["roles"] if r["is_admin"]), None)
+    expect("a new department has a Department admin role with every permission",
+           admin_role is not None and sorted(admin_role["permissions"]) == ["dept.boards", "dept.edit", "dept.members"])
+    a.ok("PUT", f"/admin/departments/{D}/members", {"add": [e.id, v.id, x.id]})
+    expect("a plain member can't open the page", e.call("GET", f"/departments/{D}/manage")[0] == 403)
+    expect("and has no department permissions", e.ok("GET", "/me")["department_perms"] == [])
+    expect("only admins make roles", e.call("POST", f"/departments/{D}/roles", {"name": "nope", "permissions": []})[0] == 403)
+    expect("an unknown permission is refused", a.call("POST", f"/departments/{D}/roles", {"name": "bad", "permissions": ["dept.everything"]})[0] == 400)
+    lead = a.ok("POST", f"/departments/{D}/roles", {"name": "Lead", "permissions": ["dept.members"]})["id"]
+    boards_role = a.ok("POST", f"/departments/{D}/roles", {"name": "Boards", "permissions": ["dept.boards"]})["id"]
+    expect("role names are unique in a department", a.call("POST", f"/departments/{D}/roles", {"name": "lead", "permissions": []})[0] == 409)
+    other_role = a.ok("POST", f"/departments/{D2}/roles", {"name": "Elsewhere", "permissions": ["dept.edit"]})["id"]
+    a.ok("PUT", f"/departments/{D}/members/{e.id}/role", {"role_id": lead})
+    me = e.ok("GET", "/me")
+    expect("a role's permissions show on /me", me["department_perms"] == ["dept.members"] and me["department_role_id"] == lead)
+    em = e.ok("GET", f"/departments/{D}/manage")
+    expect("a Lead opens the page", em["my"]["permissions"] == ["dept.members"] and not em["my"]["admin"] and not em["my"]["add_remove"])
+    # giving roles
+    expect("a Lead gives the Lead role", e.call("PUT", f"/departments/{D}/members/{v.id}/role", {"role_id": lead})[0] == 200)
+    expect("not their own role", e.call("PUT", f"/departments/{D}/members/{e.id}/role", {"role_id": None})[0] == 403)
+    expect("not the admin role", e.call("PUT", f"/departments/{D}/members/{x.id}/role", {"role_id": admin_role["id"]})[0] == 403)
+    expect("not a role allowing more than theirs", e.call("PUT", f"/departments/{D}/members/{x.id}/role", {"role_id": boards_role})[0] == 403)
+    expect("not another department's role", a.call("PUT", f"/departments/{D}/members/{x.id}/role", {"role_id": other_role})[0] == 400)
+    expect("not someone outside the department", e.call("PUT", f"/departments/{D}/members/{o.id}/role", {"role_id": lead})[0] == 404)
+    expect("a Lead can't edit the department", e.call("PATCH", f"/departments/{D}", {"name": "nope"})[0] == 403)
+    expect("nor see its boards", e.call("GET", f"/departments/{D}/boards")[0] == 403)
+    # adding and removing: super admins only, unless the department allows it
+    expect("adding people is off by default", e.call("POST", f"/departments/{D}/members", {"user_ids": [o.id]})[0] == 403)
+    expect("so is taking them out", e.call("DELETE", f"/departments/{D}/members/{v.id}")[0] == 403)
+    a.ok("PATCH", f"/admin/departments/{D}", {"members_managed": True})
+    expect("the page says when it's allowed", e.ok("GET", f"/departments/{D}/manage")["my"]["add_remove"] is True)
+    expect("then a Lead takes someone out", e.call("DELETE", f"/departments/{D}/members/{v.id}")[0] == 200)
+    expect("and they lose their role", v.ok("GET", "/me")["department_role_id"] is None)
+    expect("people without a department are offered", any(c["id"] == v.id for c in e.ok("GET", f"/departments/{D}/candidates")))
+    expect("and can be added", e.ok("POST", f"/departments/{D}/members", {"user_ids": [v.id]})["added"] == 1)
+    a.ok("PUT", f"/admin/departments/{D2}/members", {"add": [o.id]})
+    expect("people in another department can't be pulled in", e.ok("POST", f"/departments/{D}/members", {"user_ids": [o.id]})["added"] == 0)
+    expect("nobody takes themselves out", e.call("DELETE", f"/departments/{D}/members/{e.id}")[0] == 403)
+    # the admin role
+    a.ok("PUT", f"/departments/{D}/members/{x.id}/role", {"role_id": admin_role["id"]})
+    expect("a Lead can't change a Department admin's role", e.call("PUT", f"/departments/{D}/members/{x.id}/role", {"role_id": None})[0] == 403)
+    expect("nor take them out", e.call("DELETE", f"/departments/{D}/members/{x.id}")[0] == 403)
+    expect("a Department admin edits roles", x.call("PATCH", f"/department-roles/{lead}", {"permissions": ["dept.members", "dept.edit"]})[0] == 200)
+    expect("a Lead can't", e.call("PATCH", f"/department-roles/{lead}", {"permissions": ["dept.members", "dept.boards"]})[0] == 403)
+    expect("the admin role's permissions are fixed", x.call("PATCH", f"/department-roles/{admin_role['id']}", {"permissions": []})[0] == 400)
+    expect("and it can't be deleted", x.call("DELETE", f"/department-roles/{admin_role['id']}")[0] == 400)
+    expect("a Lead with dept.edit renames the department", e.call("PATCH", f"/departments/{D}", {"name": "authz deptpage renamed " + RUN})[0] == 200)
+    # Department boards
+    eb = e.ok("POST", "/boards", {"name": "authz dept board " + RUN, "description": "", "lists": ["A"]})["id"]
+    ob = o.ok("POST", "/boards", {"name": "authz other dept board " + RUN, "description": "", "lists": ["A"]})["id"]
+    listed = x.ok("GET", f"/departments/{D}/boards")
+    expect("a Department admin sees the department's boards", any(b["id"] == eb for b in listed) and not any(b["id"] == ob for b in listed))
+    expect("opens one without being a member", x.call("GET", f"/boards/{eb}")[0] == 200)
+    expect("and manages it", x.call("PATCH", f"/boards/{eb}", {"name": "authz dept board renamed " + RUN})[0] == 200)
+    items = a.ok("GET", f"/admin/audit?topic=boards&user={x.id}")["entries"]
+    expect("which is in the admin audit log", any(i["kind"] == "board_updated" and i.get("target_id") == eb and i.get("actor_id") == x.id for i in items))
+    expect("another department's board stays closed", x.call("GET", f"/boards/{ob}")[0] == 404)
+    expect("a Lead without dept.boards can't open it", e.call("GET", f"/boards/{eb}")[0] == 200 and v.call("GET", f"/boards/{eb}")[0] == 404)
+    a.ok("PUT", f"/departments/{D}/members/{v.id}/role", {"role_id": boards_role})
+    expect("the Boards role opens it", v.call("GET", f"/boards/{eb}")[0] == 200)
+    expect("a Lead can't demote someone whose role allows more", e.call("PUT", f"/departments/{D}/members/{v.id}/role", {"role_id": None})[0] == 403)
+    expect("nor take them out", e.call("DELETE", f"/departments/{D}/members/{v.id}")[0] == 403 and v.ok("GET", "/me")["department_role_id"] == boards_role)
+    e.ok("DELETE", f"/boards/{eb}")
+    arch = next((b for b in v.ok("GET", f"/departments/{D}/boards") if b["id"] == eb), None)
+    expect("an archived board stays on the department's list", arch is not None and arch["archived_at"] is not None)
+    expect("and a Boards role holder restores it", v.call("POST", f"/boards/{eb}/restore")[0] == 200 and e.call("GET", f"/boards/{eb}")[0] == 200)
+    # moving someone drops their role, and the access with it
+    a.ok("PUT", f"/admin/departments/{D2}/members", {"add": [x.id]})
+    xm = x.ok("GET", "/me")
+    expect("moving to another department drops the role", xm["department_role_id"] is None and xm["department_perms"] == [])
+    expect("and the old department's boards close", x.call("GET", f"/boards/{eb}")[0] == 404)
+    expect("and the new department's page stays closed", x.call("GET", f"/departments/{D2}/manage")[0] == 403)
+    # the board's creator leaving takes it out of the department
+    a.ok("PUT", f"/admin/departments/{D2}/members", {"add": [e.id]})
+    expect("a board leaves with its creator", v.call("GET", f"/boards/{eb}")[0] == 404 and not any(b["id"] == eb for b in a.ok("GET", f"/departments/{D}/boards")))
+    expect("deleting a role makes its people plain members", a.call("DELETE", f"/department-roles/{boards_role}")[0] == 200 and v.ok("GET", "/me")["department_role_id"] is None)
+    for b in (eb, ob):
+        a.ok("DELETE", f"/boards/{b}")
+        a.ok("DELETE", f"/boards/{b}/permanent")
+    a.ok("DELETE", f"/admin/departments/{D}")
+    a.ok("DELETE", f"/admin/departments/{D2}")
     return n[0], problems
 
 

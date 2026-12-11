@@ -7,6 +7,25 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
+## Unreleased
+
+### New
+- **Department page.** A new "Department" link in the top bar opens a page for managing a department: its members,
+  their roles, the roles' permissions, the department's boards and its settings. Super admins can open any department
+  from a picker; everyone else sees their own, if their department role allows anything.
+- **Department roles.** Each department has its own roles with three permissions: *Edit the department* (name and
+  colour), *Manage members* (give people a role, never one with more permissions than your own) and *Department
+  boards* (see and manage every board made by someone in the department, without being a member). A built-in
+  *Department admin* role has every permission and is the only one, besides super admins, that edits roles and gives
+  the admin role. Nobody can change their own role.
+- **Adding and removing people** stays with super admins unless they switch on "People with Manage members may add and
+  remove people" for that department in Admin → Departments. Only people without a department can be added.
+- Changes to departments, their roles and who holds them appear in Admin → Activity.
+
+### Upgrading
+- Migration `0042_department_roles.sql` gives every department a *Department admin* role. Nobody holds it after the
+  upgrade: a super admin gives it on the Department page. Moving someone to another department drops their old role.
+
 ## 0.5.4 (2026-12-11)
 
 ### New

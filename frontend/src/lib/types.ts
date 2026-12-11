@@ -25,6 +25,10 @@ export interface User {
   /** false for an account made by single sign-on that never set a password */
   has_password: boolean
   department_id: string | null
+  /** role on the Department page (null = plain member) */
+  department_role_id: string | null
+  /** what that role allows: dept.edit, dept.members, dept.boards */
+  department_perms: string[]
   /** "My day" choices; {} until changed (see lib/myday.ts for the defaults) */
   my_day: Partial<MyDayPrefs>
   created_at: string

@@ -1,11 +1,12 @@
 /** Admin → Departments: create, rename, colour and delete departments, and choose who is in each. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Plus, Trash2, UserMinus, UserPlus } from 'lucide-react'
+import { Building2, ExternalLink, Plus, Trash2, UserMinus, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { ask } from '../components/dialogs'
 import { toastError, toastSuccess } from '../components/toast'
-import { Avatar, Button, ColorPicker, Input, Menu, MenuContent, MenuItem, MenuTrigger, Spinner } from '../components/ui'
+import { Avatar, Button, ColorPicker, Input, Menu, MenuContent, MenuItem, MenuTrigger, Spinner, Toggle } from '../components/ui'
 import { api } from '../lib/api'
 import { useDepartments, type Department } from '../lib/departments'
 import type { User } from '../lib/types'
@@ -64,7 +65,7 @@ function DepartmentRow({ d, people, everyone, onChanged }: { d: Department; peop
   const [name, setName] = useState(d.name)
   const [filter, setFilter] = useState('')
   const patch = useMutation({
-    mutationFn: (p: { name?: string; color?: string }) => api.patch(`/admin/departments/${d.id}`, p),
+    mutationFn: (p: { name?: string; color?: string; members_managed?: boolean }) => api.patch(`/admin/departments/${d.id}`, p),
     onSuccess: onChanged,
     onError: (e) => (setName(d.name), toastError(e)),
   })
@@ -134,6 +135,15 @@ function DepartmentRow({ d, people, everyone, onChanged }: { d: Department; peop
       </div>
       <div className="mt-3">
         <ColorPicker value={d.color} onChange={(c) => c && patch.mutate({ color: c })} />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          <Toggle checked={d.members_managed} onChange={(v) => patch.mutate({ members_managed: v })} />
+          <span>{t('dept.allowAddRemove')}</span>
+        </label>
+        <Link to={`/department/${d.id}`} className="flex items-center gap-1 text-sm text-accent hover:underline">
+          <ExternalLink size={13} /> {t('dept.openPage')}
+        </Link>
       </div>
       {people.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-1.5">

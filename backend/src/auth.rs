@@ -53,6 +53,10 @@ pub struct User {
     pub has_password: bool,
     /// Admin → Departments
     pub department_id: Option<Uuid>,
+    /// role in the department (Department page); None = a plain member
+    pub department_role_id: Option<Uuid>,
+    /// what that role allows (departments::PERMS)
+    pub department_perms: Vec<String>,
     /// "My day" choices (agenda::Prefs; {} = the defaults)
     pub my_day: serde_json::Value,
     pub created_at: DateTime<Utc>,
@@ -62,7 +66,10 @@ pub const USER_COLUMNS: &str = "id, username, display_name, email, is_super_admi
      is_active, locale, theme, avatar_color, must_change_password, avatar_id, notify_email, notify_events, \
      (totp_enabled_at IS NOT NULL) AS totp_enabled, last_seen_at, \
      COALESCE((SELECT (value->>'require_2fa')::boolean FROM app_settings WHERE key = 'security'), false) AS require_2fa, \
-     (password_hash IS NOT NULL) AS has_password, department_id, my_day, created_at";
+     (password_hash IS NOT NULL) AS has_password, department_id, department_role_id, \
+     COALESCE((SELECT CASE WHEN dr.is_admin THEN ARRAY['dept.edit', 'dept.members', 'dept.boards'] ELSE dr.permissions END \
+               FROM department_roles dr WHERE dr.id = department_role_id), '{}') AS department_perms, \
+     my_day, created_at";
 
 /// How a user's name is shown in history: "Name · @username"; deleted accounts read "[Deleted User] Name (username)".
 /// Use with the users table aliased as `u`.
