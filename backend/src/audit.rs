@@ -77,7 +77,7 @@ const TOPICS: &[(&str, &[&str])] = &[
     ("failed", &["sign_in_failed", "totp_failed", "sso_failed"]),
     ("account", &["password_changed", "password_reset", "twofa_enabled", "twofa_disabled", "recovery_code_used", "sso_linked", "sso_unlinked", "token_created", "token_revoked"]),
     ("signups", &["signed_up", "email_confirmed", "signup_approved", "signup_rejected"]),
-    ("users", &["user_created", "user_updated", "user_deleted", "user_password_reset", "user_reset_link_sent", "user_twofa_reset", "sessions_revoked", "department_created", "department_renamed", "department_deleted", "department_members"]),
+    ("users", &["user_created", "user_updated", "user_deleted", "user_password_reset", "user_reset_link_sent", "user_twofa_reset", "sessions_revoked", "department_created", "department_renamed", "department_deleted", "department_members", "department_updated", "department_role_created", "department_role_changed", "department_role_deleted", "department_member_role"]),
     ("settings", &["settings_changed"]),
     ("boards", &["board_owner_added", "board_updated", "board_archived", "board_restored", "board_member_added", "board_member_changed", "board_member_removed", "board_deleted", "board_imported", "board_shared", "board_unshared", "board_share_reset", "board_share_changed", "bin_archived", "bin_deleted"]),
 ];

@@ -20,6 +20,7 @@ import { Profile } from './pages/Profile'
 import { PublicBoard } from './pages/PublicBoard'
 import { ConfirmEmail, Register } from './pages/Register'
 import { ApiDocs } from './pages/ApiDocs'
+import { DepartmentPage } from './pages/Department'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -64,6 +65,8 @@ const router = createBrowserRouter([
       { path: '/calendar', element: <CalendarPage /> },
       { path: '/templates', element: <TemplatesPage /> },
       { path: '/admin', element: <Admin /> },
+      { path: '/department', element: <DepartmentPage /> },
+      { path: '/department/:id', element: <DepartmentPage /> },
       { path: '/profile', element: <Profile /> },
       { path: '/help/api', element: <ApiDocs /> },
       { path: '*', element: <Navigate to="/" replace /> },

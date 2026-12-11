@@ -206,8 +206,14 @@ pub async fn board_access_incl_archived(db: &PgPool, user: &User, board_id: Uuid
 
 async fn access(db: &PgPool, user: &User, board_id: Uuid, include_archived: bool) -> AppResult<BoardAccess> {
     #[allow(clippy::type_complexity)]
-    let row: Option<(Option<Uuid>, Option<Vec<String>>, Option<bool>, Option<bool>, Option<Vec<Uuid>>)> = sqlx::query_as(
-        "SELECT m.role_id, r.permissions, r.is_owner, r.own_cards_only, r.card_list_ids
+    let row: Option<(Option<Uuid>, Option<Vec<String>>, Option<bool>, Option<bool>, Option<Vec<Uuid>>, bool)> = sqlx::query_as(
+        "SELECT m.role_id, r.permissions, r.is_owner, r.own_cards_only, r.card_list_ids,
+                -- \"Department boards\": the board's creator is in my department and my role there allows it
+                EXISTS (SELECT 1 FROM users me
+                        JOIN department_roles dr ON dr.id = me.department_role_id AND dr.department_id = me.department_id
+                        JOIN users cu ON cu.id = b.created_by AND cu.department_id = me.department_id
+                        WHERE me.id = $2 AND (dr.is_admin OR 'dept.boards' = ANY(dr.permissions))
+                          AND NOT b.is_tutorial)
          FROM boards b
          LEFT JOIN board_members m ON m.board_id = b.id AND m.user_id = $2
          LEFT JOIN board_roles r ON r.id = m.role_id
@@ -218,8 +224,10 @@ async fn access(db: &PgPool, user: &User, board_id: Uuid, include_archived: bool
     .bind(include_archived)
     .fetch_optional(db)
     .await?;
-    let (role_id, perms, is_owner, own_cards_only, card_list_ids) = row.ok_or(AppError::NotFound)?;
-    if user.is_super_admin {
+    let (role_id, perms, is_owner, own_cards_only, card_list_ids, dept_manager) = row.ok_or(AppError::NotFound)?;
+    // super admins, and department managers on their department's boards, may do everything (even if they're also a
+    // member with a smaller role)
+    if user.is_super_admin || dept_manager {
         return Ok(BoardAccess {
             user_id: user.id,
             perms: ALL.iter().map(|s| s.to_string()).collect(),
