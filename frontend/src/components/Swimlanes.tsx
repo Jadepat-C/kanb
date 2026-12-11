@@ -41,6 +41,7 @@ import { askText } from './dialogs'
 import { ContextMenu, CTX, DROP, keepFocusAfterClose, MItem, MSep, MSub, type MenuKit } from './menu'
 import { toast, toastError, toastSuccess } from './toast'
 import { Avatar, Menu, MenuContent, MenuTrigger } from './ui'
+import { PersonHover } from './PersonCard'
 
 export type LaneBy = 'assignee' | 'label' | 'priority' | 'status' | 'department'
 export const LANE_OPTIONS: LaneBy[] = ['assignee', 'label', 'priority', 'status', 'department']
@@ -424,7 +425,11 @@ export function Swimlanes({
                   aria-expanded={!shut}
                 >
                   {shut ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
-                  {lane.avatar && <Avatar name={lane.avatar.name} color={lane.avatar.color} src={lane.avatar.src} size={20} />}
+                  {lane.avatar && (
+                    <PersonHover userId={lane.key}>
+                      <Avatar name={lane.avatar.name} color={lane.avatar.color} src={lane.avatar.src} size={20} tip={false} />
+                    </PersonHover>
+                  )}
                   {lane.dot && <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: lane.dot }} />}
                   <span className={clsx('truncate', lane.key === 'none' && 'text-muted', lane.key === '0' && by === 'priority' && 'text-muted', by === 'priority' && lane.key !== '0' && 'text-amber-500')}>
                     {lane.name}

@@ -572,7 +572,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, tokens_flow):
+        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, tokens_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1445,6 +1445,52 @@ def dept_page_flow(w: World, f: dict):
         a.ok("DELETE", f"/boards/{b}/permanent")
     a.ok("DELETE", f"/admin/departments/{D}")
     a.ok("DELETE", f"/admin/departments/{D2}")
+    return n[0], problems
+
+
+def person_card_flow(w: World, f: dict):
+    """The profile card shown when hovering someone: only boards you share, and board roles only where you can look."""
+    expect, problems, n = checker("person card")
+    o, e, a = w.people["owner"], w.people["editor"], w.admin
+    out = w.people["outsider"]
+    board = f["board"]
+    c = o.ok("GET", f"/users/{o.id}/card?board={board}")
+    expect("your own card says it's you", c["you"] is True and c["username"] == o.ok("GET", "/me")["username"])
+    c = e.ok("GET", f"/users/{o.id}/card?board={board}")
+    expect("a fellow member sees the role on the board", c["board_role"] is not None and not c["you"])
+    expect("and the board you share", any(b["id"] == board for b in c["shared_boards"]) and c["shared_count"] >= 1)
+    secret = o.ok("POST", "/boards", {"name": "authz private " + RUN, "description": "", "lists": ["A"]})["id"]
+    c = e.ok("GET", f"/users/{o.id}/card")
+    expect("boards you're not on stay hidden", not any(b["id"] == secret for b in c["shared_boards"]))
+    c = out.ok("GET", f"/users/{o.id}/card?board={board}")
+    expect("an outsider gets no board role", c["board_role"] is None)
+    expect("and no shared boards", c["shared_count"] == 0 and c["shared_boards"] == [])
+    o.ok("PUT", f"/cards/{f['card2']}/assignees", {"ids": [e.id]})
+    expect("open cards count on shared boards", o.ok("GET", f"/users/{e.id}/card")["open_cards"] >= 1)
+    expect("but not for someone who can't see them", out.ok("GET", f"/users/{e.id}/card")["open_cards"] == 0)
+    o.ok("PUT", f"/cards/{f['card2']}/assignees", {"ids": []})
+    expect("an unknown person is 404", e.call("GET", "/users/00000000-0000-0000-0000-000000000000/card")[0] == 404)
+    expect("signing in is needed", Client("anon").call("GET", f"/users/{o.id}/card")[0] == 401)
+    o.ok("DELETE", f"/boards/{secret}")
+    o.ok("DELETE", f"/boards/{secret}/permanent")
+    # contact info
+    o.ok("PATCH", "/me", {"email": f"authz.{RUN}.owner@example.com"})
+    me = o.ok("GET", "/me")
+    expect("the email is hidden by default", me["show_email"] is False and out.ok("GET", f"/users/{o.id}/card")["email"] is None)
+    expect("you see your own", o.ok("GET", f"/users/{o.id}/card")["email"] == me["email"])
+    r = o.ok("PATCH", "/me", {"phone": " +66 81 234 5678 ", "contact_links": [{"label": " LINE ", "value": "@ann"}, {"label": "", "value": ""}], "show_email": True})
+    expect("contact info is saved trimmed, empty rows dropped", r["phone"] == "+66 81 234 5678" and r["contact_links"] == [{"label": "LINE", "value": "@ann"}])
+    c = out.ok("GET", f"/users/{o.id}/card")
+    expect("anyone signed in sees it on the card", c["phone"] == "+66 81 234 5678" and c["contact_links"][0]["value"] == "@ann" and c["email"] == me["email"])
+    expect("a phone number must be one", o.call("PATCH", "/me", {"phone": "call me maybe"})[0] == 400)
+    r = o.ok("PATCH", "/me", {"phone_code": "66"})
+    expect("a country code is saved with its +", r["phone_code"] == "+66" and out.ok("GET", f"/users/{o.id}/card")["phone_code"] == "+66")
+    expect("and must be one", o.call("PATCH", "/me", {"phone_code": "+66a"})[0] == 400 and o.call("PATCH", "/me", {"phone_code": "+12345"})[0] == 400)
+    expect("at most 3 other ways", o.call("PATCH", "/me", {"contact_links": [{"label": str(i), "value": "x"} for i in range(4)]})[0] == 400)
+    expect("each needs both parts", o.call("PATCH", "/me", {"contact_links": [{"label": "LINE", "value": ""}]})[0] == 400)
+    r = o.ok("PATCH", "/me", {"phone": "", "phone_code": "", "contact_links": [], "show_email": False})
+    expect("it can all be cleared", r["phone"] is None and r["phone_code"] is None and r["contact_links"] == [] and out.ok("GET", f"/users/{o.id}/card")["email"] is None)
+    o.ok("PATCH", "/me", {"email": ""})
     return n[0], problems
 
 

@@ -50,6 +50,7 @@ import { LiveEditor, type LiveEditorHandle, type Uploader } from './editor/LiveE
 import { Markdown } from './Markdown'
 import { toast, toastError, toastSuccess } from './toast'
 import { Avatar, Button, ColorPicker, Input, Popover, Spinner } from './ui'
+import { PersonHover } from './PersonCard'
 
 
 /** "Due soon" reminder choices, minutes before the due date (1440 = the default). */
@@ -217,9 +218,11 @@ export function CardModal({
                     <div className="flex shrink-0 items-center gap-1.5 self-center rounded-full bg-black/5 py-1 pl-1 pr-2.5 text-xs dark:bg-white/10">
                       <span className="flex -space-x-1.5">
                         {viewers.slice(0, 4).map((v) => (
-                          <span key={v.user_id} title={label(v)} className={clsx('rounded-full', v.editing && 'ring-2 ring-amber-500')}>
-                            <Avatar name={label(v)} color={v.avatar_color} src={avatarUrl(v.avatar_id)} size={22} />
-                          </span>
+                          <PersonHover key={v.user_id} userId={v.user_id}>
+                            <span className={clsx('rounded-full', v.editing && 'ring-2 ring-amber-500')}>
+                              <Avatar name={label(v)} color={v.avatar_color} src={avatarUrl(v.avatar_id)} size={22} tip={false} />
+                            </span>
+                          </PersonHover>
                         ))}
                       </span>
                       <span className="text-muted">
@@ -617,10 +620,14 @@ function Activity({
         {items.map((i) =>
           i.type === 'comment' ? (
             <li key={`c${i.id}`} className="flex gap-3">
-              <Avatar name={name(i.author_id, i.author_name)} color={color(i.author_id, i.author_color)} src={pic(i.author_id, i.author_avatar)} size={30} />
+              <PersonHover userId={i.author_id} className="self-start">
+                <Avatar name={name(i.author_id, i.author_name)} color={color(i.author_id, i.author_color)} src={pic(i.author_id, i.author_avatar)} size={30} tip={!i.author_id} />
+              </PersonHover>
               <div className="min-w-0 flex-1 rounded-lg border border-line bg-surface-2 px-3 py-2">
                 <div className="mb-1 flex items-center gap-2 text-xs">
-                  <span className="font-semibold">{name(i.author_id, i.author_name)}</span>
+                  <PersonHover userId={i.author_id}>
+                    <span className="font-semibold">{name(i.author_id, i.author_name)}</span>
+                  </PersonHover>
                   {i.imported && <span className="text-muted">({t('import.importedComment')})</span>}
                   <span className="text-muted" title={fmtDate(i.created_at, true)}>
                     {fmtRelative(i.created_at)}
@@ -664,7 +671,10 @@ function Activity({
                 <EventIcon kind={i.kind} />
               </span>
               <span className="min-w-0">
-                <span className="font-medium text-[var(--text)]">{i.data?.auto ? t('bin.actor') : name(i.actor_id, i.actor_name)}</span> <EventText kind={i.kind} data={i.data} />
+                <PersonHover userId={i.data?.auto ? null : i.actor_id}>
+                  <span className="font-medium text-[var(--text)]">{i.data?.auto ? t('bin.actor') : name(i.actor_id, i.actor_name)}</span>
+                </PersonHover>{' '}
+                <EventText kind={i.kind} data={i.data} />
                 <span className="ml-1.5" title={fmtDate(i.created_at, true)}>
                   · {fmtRelative(i.created_at)}
                 </span>
@@ -890,8 +900,10 @@ function Sidebar({
             const m = b.members.get(id)
             return m ? (
               <span key={id} className={clsx('flex items-center gap-1 rounded-full bg-black/5 py-0.5 pl-0.5 text-xs dark:bg-white/10', canAssign ? 'pr-0.5' : 'pr-2')}>
-                <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={20} />
-                {label(m)}
+                <PersonHover userId={id} className="gap-1">
+                  <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={20} tip={false} />
+                  {label(m)}
+                </PersonHover>
                 {canAssign && (
                   <button
                     onClick={() => setIds('assignees', assigneeIds.filter((x) => x !== id))}

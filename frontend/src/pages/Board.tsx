@@ -41,6 +41,7 @@ import { groupCards, useBoard, useBoardSocket, type ChangeEvent, type Viewer } f
 import { errorText } from '../lib/i18n'
 import type { BoardDetail, CardSummary } from '../lib/types'
 import { avatarUrl, label } from '../lib/user'
+import { PersonHover } from '../components/PersonCard'
 
 type Columns = Record<string, string[]>
 
@@ -809,15 +810,16 @@ function PresenceStack({ viewers, cards }: { viewers: Viewer[]; cards: Map<strin
   return (
     <div className="flex items-center -space-x-1.5" aria-label={t('presence.here')}>
       {shown.map((v) => (
-        <span key={v.user_id} className="relative" title={`${label(v)} · ${what(v)}`}>
-          <Avatar name={label(v)} color={v.avatar_color} src={avatarUrl(v.avatar_id)} size={26} />
+        <PersonHover key={v.user_id} userId={v.user_id} className="relative">
+          <Avatar name={label(v)} color={v.avatar_color} src={avatarUrl(v.avatar_id)} size={26} tip={false} />
           <span
+            title={what(v)}
             className={clsx(
               'absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--surface)]',
               v.editing ? 'animate-pulse bg-amber-500' : 'bg-green-500',
             )}
           />
-        </span>
+        </PersonHover>
       ))}
       {viewers.length > shown.length && <span className="pl-2.5 text-xs text-muted">+{viewers.length - shown.length}</span>}
     </div>

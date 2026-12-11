@@ -231,10 +231,11 @@ is `{done, failed: [{id, error}]}`.
 
 | Method | Path | Needs | What it does |
 |---|---|---|---|
-| GET, PATCH | `/me` | signed in | you; change `{display_name?, email?, locale?, theme?, avatar_color?, notify_email?, notify_events?, my_day?}`. `my_day` (the whole object): `{show, days, watching, created, overdue, started, per_group}`; `days` is 0, 1, 3, 7, 14 or 30 (days after today), `per_group` 0 (all), 3, 5 or 10 |
+| GET, PATCH | `/me` | signed in | you; change `{display_name?, email?, locale?, theme?, avatar_color?, notify_email?, notify_events?, my_day?, phone?, contact_links?, show_email?}`. `my_day` (the whole object): `{show, days, watching, created, overdue, started, per_group}`; `days` is 0, 1, 3, 7, 14 or 30 (days after today), `per_group` 0 (all), 3, 5 or 10. Contact info for the profile card: `phone` (digits with `+-().#*x` and spaces, up to 40; `""` clears it), `phone_code` (its country calling code, `+` and 1–4 digits, e.g. `+66`; `""` clears it), `contact_links` (up to 3 `{label, value}`, e.g. `{"label": "LINE", "value": "@ann"}`; label up to 30 characters, value up to 200; empty rows are dropped), `show_email` (whether the card shows your email; off by default) |
 | POST, DELETE | `/me/avatar` | signed in | upload (multipart `file`) or remove your picture |
 | GET | `/avatars/{id}` | signed in | a profile picture |
 | GET | `/users` | signed in | everyone active (for adding members): id, names, picture, department |
+| GET | `/users/{id}/card` | signed in | the profile card shown when hovering someone: names, picture, deactivated or not, super admin, joined, department and department role, boards you share (5, plus `shared_count`), their open assigned cards on those boards, their contact info (`phone_code`, `phone`, `contact_links`, and `email` only if they show it), and with `?board=` their role on that board (if you can see it) |
 | GET | `/departments` | signed in | the departments |
 | GET | `/departments/{id}/manage` | super admin, or a role there that allows something | the Department page: the department, its roles (the built-in admin role lists every permission), members with their `role_id`, and `my` (`permissions`, `admin`: may edit roles and give the admin role, `add_remove`) |
 | PATCH | `/departments/{id}` | dept.edit | `{name?, color?}` |

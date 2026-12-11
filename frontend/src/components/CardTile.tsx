@@ -4,7 +4,7 @@ import clsx from 'clsx'
 import { CalendarCheck, CalendarClock, CheckSquare, CircleCheck, Crown, Eye, Link2, MessageSquare, Paperclip, Star, Timer } from 'lucide-react'
 import { fmtMinutes } from '../lib/time'
 import { HoverCard } from 'radix-ui'
-import { cloneElement, memo, useState, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, memo, useCallback, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BoardHelpers, Viewer } from '../lib/board'
 import { selection, useSelected } from '../lib/selection'
@@ -15,6 +15,7 @@ import { useCalendarFeed } from './CalendarFeed'
 import { Markdown } from './Markdown'
 import { CardContextMenu } from './CardMenu'
 import { Avatar } from './ui'
+import { PersonCardOpen, PersonHover, overPerson } from './PersonCard'
 
 export function Stars({ value, onChange, size = 13 }: { value: number; onChange?: (v: number) => void; size?: number }) {
   return (
@@ -133,7 +134,11 @@ function TileBody({ card, b }: { card: CardSummary; b: BoardHelpers }) {
             {card.assignee_ids.slice(0, 4).map((id) => {
               const m = b.members.get(id)
               if (id === card.owner_id) return <CardOwner key={id} id={id} b={b} />
-              return m ? <Avatar key={id} name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={20} /> : null
+              return m ? (
+                <PersonHover key={id} userId={id}>
+                  <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={20} tip={false} />
+                </PersonHover>
+              ) : null
             })}
           </span>
         </span>
@@ -149,10 +154,12 @@ function CardOwner({ id, b }: { id: string; b: BoardHelpers }) {
   if (!m) return null
   const name = t('card.ownerIs', { name: label(m) })
   return (
-    <span className="relative inline-flex shrink-0" title={name} aria-label={name} role="img" data-testid="card-owner">
-      <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={20} />
-      <Crown size={10} strokeWidth={2.5} className="absolute -top-1.5 left-1/2 -translate-x-1/2 fill-amber-400 text-amber-500" />
-    </span>
+    <PersonHover userId={id}>
+      <span className="relative inline-flex shrink-0" aria-label={name} role="img" data-testid="card-owner">
+        <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={20} tip={false} />
+        <Crown size={10} strokeWidth={2.5} className="absolute -top-1.5 left-1/2 -translate-x-1/2 fill-amber-400 text-amber-500" />
+      </span>
+    </PersonHover>
   )
 }
 
@@ -289,13 +296,17 @@ export const CardTile = memo(function CardTile({
   })
   // Controlled so the preview never opens on top of a dialog (e.g. the card you just clicked).
   const [preview, setPreview] = useState(false)
+  // a person card (hovering an avatar on the tile) replaces the preview
+  const personOpen = useRef(false)
+  const onPerson = useCallback((o: boolean) => ((personOpen.current = o), o && setPreview(false)), [])
   const selected = useSelected(card.id)
   return (
+    <PersonCardOpen.Provider value={onPerson}>
     <HoverCard.Root
       openDelay={650}
       closeDelay={80}
       open={preview}
-      onOpenChange={(o) => setPreview(o && !document.querySelector('[role=dialog]'))}
+      onOpenChange={(o) => setPreview(o && !document.querySelector('[role=dialog]') && !personOpen.current && !overPerson())}
     >
       <CardContextMenu card={{ ...card, board_id: b.data!.board.id }} b={b} onOpen={() => onOpen(card.id)} onNew={onNew} selectable>
       <HoverCard.Trigger asChild>
@@ -332,9 +343,11 @@ export const CardTile = memo(function CardTile({
           {!!viewers?.length && (
             <span className="absolute -right-1.5 -top-1.5 flex -space-x-1.5">
               {viewers.slice(0, 3).map((v) => (
-                <span key={v.user_id} title={`${label(v)}${v.editing ? ' · ✎' : ''}`} className={clsx('rounded-full', v.editing && 'ring-2 ring-amber-500')}>
-                  <Avatar name={label(v)} color={v.avatar_color} src={avatarUrl(v.avatar_id)} size={18} />
-                </span>
+                <PersonHover key={v.user_id} userId={v.user_id}>
+                  <span className={clsx('rounded-full', v.editing && 'ring-2 ring-amber-500')}>
+                    <Avatar name={label(v)} color={v.avatar_color} src={avatarUrl(v.avatar_id)} size={18} tip={false} />
+                  </span>
+                </PersonHover>
               ))}
             </span>
           )}
@@ -355,6 +368,7 @@ export const CardTile = memo(function CardTile({
         </HoverCard.Portal>
       )}
     </HoverCard.Root>
+    </PersonCardOpen.Provider>
   )
 })
 

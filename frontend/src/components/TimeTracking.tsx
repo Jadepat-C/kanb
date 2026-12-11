@@ -13,6 +13,7 @@ import { clock, fmtMinutes, parseDuration } from '../lib/time'
 import { ask, askText } from './dialogs'
 import { toast, toastError } from './toast'
 import { Button, Input } from './ui'
+import { PersonHover } from './PersonCard'
 
 interface Entry {
   id: string
@@ -354,8 +355,10 @@ export function Timesheet({ cardId, patch }: { cardId: string; patch: (p: Record
               {d.entries.map((e) => (
                   <tr key={e.id} className={clsx('group align-top', editing === e.id && 'bg-accent/10')} aria-current={editing === e.id || undefined}>
                     <td className="truncate px-3 py-2 text-muted">{fmtDate(e.started_at)}</td>
-                    <td className="truncate px-3 py-2" title={first(e.user_name)}>
-                      {first(e.user_name)}
+                    <td className="truncate px-3 py-2">
+                      <PersonHover userId={e.user_id} className="max-w-full">
+                        <span className="truncate">{first(e.user_name)}</span>
+                      </PersonHover>
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums">
                       {e.ended_at ? fmtMinutes(e.minutes) : <RunningFor since={e.started_at} />}

@@ -21,10 +21,21 @@ need configuration changes or break your data, and the image tag `:1` follows th
 - **Adding and removing people** stays with super admins unless they switch on "People with Manage members may add and
   remove people" for that department in Admin → Departments. Only people without a department can be added.
 - Changes to departments, their roles and who holds them appear in Admin → Activity.
+- **Profile cards.** Hover over someone's name or picture to see their profile card: their picture, @username,
+  department and department role (or "Member"), their role on the board you're looking at, their open cards on boards you share,
+  the boards you share, and when they joined. It works on card tiles, in the card dialog (assignees, comments,
+  history, people viewing), the timesheet, swimlanes, Gantt, Analytics, Board settings, the boards list, Admin and
+  the Department pages. It only shows boards and cards you can see yourself.
+- **Contact info.** Profile → Account now has Contact info, saved with the rest of the form: a phone number (country
+  code and number), up to three other ways to reach you (type any app or service, or use a quick fill such as LINE,
+  WhatsApp, Telegram, WeChat or DingTalk) and a switch to show your email. They appear on your profile card, with
+  links for web addresses, emails and phone numbers and a copy button on each.
 
 ### Upgrading
 - Migration `0042_department_roles.sql` gives every department a *Department admin* role. Nobody holds it after the
   upgrade: a super admin gives it on the Department page. Moving someone to another department drops their old role.
+- Migration `0043_contact_info.sql` adds the contact fields. Email addresses stay hidden on profile cards until each
+  person switches theirs on.
 
 ## 0.5.4 (2026-12-11)
 

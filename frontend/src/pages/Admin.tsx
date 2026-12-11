@@ -20,6 +20,7 @@ import { SsoAdminTab } from './Sso'
 import { TabStrip } from '../components/TabStrip'
 import { DepartmentsTab } from './Departments'
 import { useDepartments } from '../lib/departments'
+import { PersonHover } from '../components/PersonCard'
 
 const useEmailEnabled = () =>
   useQuery({ queryKey: ['auth-options'], queryFn: () => api.get<{ email_enabled: boolean }>('/auth/options') }).data?.email_enabled ?? false
@@ -364,7 +365,9 @@ function UsersTab({ me }: { me: User }) {
                 <tr key={u.id} className="border-b border-line last:border-0">
                   <td className="p-3">
                     <div className="flex items-center gap-2">
-                      <Avatar name={label(u)} color={u.avatar_color} src={avatarUrl(u.avatar_id)} size={28} />
+                      <PersonHover userId={u.id}>
+                        <Avatar name={label(u)} color={u.avatar_color} src={avatarUrl(u.avatar_id)} size={28} tip={false} />
+                      </PersonHover>
                       <div className="min-w-0">
                         <div className="font-medium">
                           {u.display_name}

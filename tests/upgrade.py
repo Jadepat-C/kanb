@@ -124,6 +124,8 @@ def check(path: str) -> int:
     roles = (board or {}).get("roles", []) if isinstance(board, dict) else []
     expect("existing roles may see the archive", bool(roles) and all("archive.view" in r.get("permissions", []) for r in roles))
     expect("nobody has a department role", admin.ok("GET", "/me").get("department_perms") == [])
+    me = admin.ok("GET", "/me")
+    expect("nobody shows their email until they choose to", me.get("show_email") is False and me.get("contact_links") == [] and me.get("phone") is None and me.get("phone_code") is None)
     expect("no column is a bin", not any(l.get("is_bin") for l in (board or {}).get("lists", [])) if isinstance(board, dict) else False)
     # start reminders: people who get "due soon" reminders get "starts soon" ones too
     expect("\"starts soon\" reminders are on for people with \"due soon\"", "starts_soon" in admin.ok("GET", "/me").get("notify_events", []))

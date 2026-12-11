@@ -2,7 +2,7 @@
 
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -293,6 +293,82 @@ pub async fn directory(State(state): State<AppState>, _u: CurrentUser) -> AppRes
     .fetch_all(&state.db)
     .await?;
     Ok(Json(users))
+}
+
+#[derive(Deserialize)]
+pub struct CardQuery {
+    /// also give their role on this board (if you can see it)
+    board: Option<Uuid>,
+}
+
+/// GET /users/{id}/card: what the profile card shows when hovering someone's name or picture.
+/// Boards and cards only count what you can see too: boards you're both members of.
+pub async fn profile_card(State(state): State<AppState>, CurrentUser(me): CurrentUser, Path(id): Path<Uuid>, Query(q): Query<CardQuery>) -> AppResult<Json<serde_json::Value>> {
+    #[allow(clippy::type_complexity)]
+    let row: Option<(Uuid, String, String, String, Option<Uuid>, bool, bool, chrono::DateTime<chrono::Utc>, Option<String>, Option<String>, Option<String>, Option<bool>)> = sqlx::query_as(
+        "SELECT u.id, u.username, u.display_name, u.avatar_color, u.avatar_id, u.is_active, u.is_super_admin, u.created_at,
+                d.name, d.color, dr.name, dr.is_admin
+         FROM users u
+         LEFT JOIN departments d ON d.id = u.department_id
+         LEFT JOIN department_roles dr ON dr.id = u.department_role_id AND dr.department_id = u.department_id
+         WHERE u.id = $1 AND u.deleted_at IS NULL AND u.signup IS NULL",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
+    let (id, username, display_name, avatar_color, avatar_id, is_active, is_super_admin, created_at, dept, dept_color, dept_role, _) = row.ok_or(AppError::NotFound)?;
+    // contact info: the email only if they show it (or it's you)
+    let (email, show_email, phone, phone_code, contact_links): (Option<String>, bool, Option<String>, Option<String>, serde_json::Value) =
+        sqlx::query_as("SELECT email, show_email, phone, phone_code, contact_links FROM users WHERE id = $1").bind(id).fetch_one(&state.db).await?;
+    let shared: Vec<(Uuid, String, String)> = sqlx::query_as(
+        "SELECT b.id, b.name, b.color FROM boards b
+         JOIN board_members them ON them.board_id = b.id AND them.user_id = $1
+         JOIN board_members me ON me.board_id = b.id AND me.user_id = $2
+         WHERE b.archived_at IS NULL AND NOT b.is_tutorial
+         ORDER BY b.updated_at DESC",
+    )
+    .bind(id)
+    .bind(me.id)
+    .fetch_all(&state.db)
+    .await?;
+    let (open_cards,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM cards c
+         JOIN card_assignees ca ON ca.card_id = c.id AND ca.user_id = $1
+         JOIN boards b ON b.id = c.board_id AND b.archived_at IS NULL
+         JOIN lists l ON l.id = c.list_id AND l.archived_at IS NULL
+         WHERE c.archived_at IS NULL AND c.done_at IS NULL
+           AND EXISTS (SELECT 1 FROM board_members m WHERE m.board_id = c.board_id AND m.user_id = $2)",
+    )
+    .bind(id)
+    .bind(me.id)
+    .fetch_one(&state.db)
+    .await?;
+    let mut board_role: Option<String> = None;
+    if let Some(b) = q.board
+        && crate::perms::board_access(&state.db, &me, b).await.is_ok()
+    {
+        board_role = sqlx::query_scalar("SELECT r.name FROM board_members m JOIN board_roles r ON r.id = m.role_id WHERE m.board_id = $1 AND m.user_id = $2")
+            .bind(b)
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?;
+    }
+    Ok(Json(serde_json::json!({
+        "id": id, "username": username, "display_name": display_name, "avatar_color": avatar_color, "avatar_id": avatar_id,
+        "is_active": is_active, "is_super_admin": is_super_admin, "created_at": created_at,
+        "department": dept.map(|n| serde_json::json!({ "name": n, "color": dept_color })),
+        "department_role": dept_role,
+        "board_role": board_role,
+        "shared_boards": shared.iter().take(5).map(|(i, n, c)| serde_json::json!({ "id": i, "name": n, "color": c })).collect::<Vec<_>>(),
+        "shared_count": shared.len(),
+        "open_cards": open_cards,
+        "email": if show_email || id == me.id { email } else { None },
+        "show_email": show_email,
+        "phone": phone,
+        "phone_code": phone_code,
+        "contact_links": contact_links,
+        "you": id == me.id,
+    })))
 }
 
 // ---------- deleting users ----------

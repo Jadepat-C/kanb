@@ -11,6 +11,7 @@ import { api } from '../lib/api'
 import { useDepartments, type Department } from '../lib/departments'
 import type { User } from '../lib/types'
 import { avatarUrl, label } from '../lib/user'
+import { PersonHover } from '../components/PersonCard'
 
 export function DepartmentsTab() {
   const { t } = useTranslation()
@@ -149,8 +150,10 @@ function DepartmentRow({ d, people, everyone, onChanged }: { d: Department; peop
         <ul className="mt-3 flex flex-wrap gap-1.5">
           {people.map((u) => (
             <li key={u.id} className="flex items-center gap-1.5 rounded-full border border-line py-0.5 pl-0.5 pr-1 text-xs">
-              <Avatar name={label(u)} color={u.avatar_color} src={avatarUrl(u.avatar_id)} size={20} />
-              {u.display_name}
+              <PersonHover userId={u.id} className="gap-1.5">
+                <Avatar name={label(u)} color={u.avatar_color} src={avatarUrl(u.avatar_id)} size={20} tip={false} />
+                {u.display_name}
+              </PersonHover>
               <button
                 className="rounded-full p-0.5 text-muted hover:bg-black/5 hover:text-red-600 dark:hover:bg-white/10 cursor-pointer"
                 title={t('departments.removePerson', { name: u.display_name })}

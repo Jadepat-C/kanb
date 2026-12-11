@@ -37,6 +37,7 @@ import { fmtRelative } from '../lib/prefs'
 import type { Board, BoardListItem, BoardTemplate } from '../lib/types'
 import { avatarUrl, label } from '../lib/user'
 import { copyText } from '../lib/clipboard'
+import { PersonHover } from '../components/PersonCard'
 
 type Confirm = { kind: 'archive' | 'purge' | 'leave'; board: BoardListItem } | null
 
@@ -364,7 +365,9 @@ function BoardTile({ b }: { b: BoardListItem }) {
       <div className="mt-3 flex items-center gap-1.5 text-xs text-muted">
         <span className="flex -space-x-1.5">
           {b.owners.slice(0, 3).map((o) => (
-            <Avatar key={o.id} name={label(o)} color={o.avatar_color} src={avatarUrl(o.avatar_id)} size={20} />
+            <PersonHover key={o.id} userId={o.id}>
+              <Avatar name={label(o)} color={o.avatar_color} src={avatarUrl(o.avatar_id)} size={20} tip={false} />
+            </PersonHover>
           ))}
         </span>
         <span className="truncate">{b.owners.map((o) => label(o)).join(', ')}</span>

@@ -8,6 +8,7 @@ import { CardGlimpse, LabelChip, glimpseOf } from './CardTile'
 import { DateInput } from './DateInput'
 import { ContextMenu, CTX, MItem, MSep } from './menu'
 import { Avatar } from './ui'
+import { PersonHover } from './PersonCard'
 
 type Zoom = 'day' | 'week' | 'month'
 const PX: Record<Zoom, number> = { day: 36, week: 14, month: 4 }
@@ -631,11 +632,13 @@ function People({ ids, members, max, size, ring }: { ids: string[]; members: Map
   const shown = ids.map((id) => members.get(id)).filter((m): m is Member => !!m)
   if (!shown.length) return null
   return (
-    <span className="flex shrink-0 items-center -space-x-1.5" title={shown.map((m) => userLabel(m)).join(', ')}>
+    <span className="flex shrink-0 items-center -space-x-1.5">
       {shown.slice(0, max).map((m) => (
-        <span key={m.user_id} className={clsx('rounded-full', ring ? 'ring-2 ring-white/70' : 'ring-2 ring-[var(--surface)]')}>
-          <Avatar name={userLabel(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={size} />
-        </span>
+        <PersonHover key={m.user_id} userId={m.user_id}>
+          <span className={clsx('rounded-full', ring ? 'ring-2 ring-white/70' : 'ring-2 ring-[var(--surface)]')}>
+            <Avatar name={userLabel(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={size} tip={false} />
+          </span>
+        </PersonHover>
       ))}
       {shown.length > max && <span className="pl-2 text-[10px] text-muted">+{shown.length - max}</span>}
     </span>
