@@ -172,6 +172,7 @@ function StorageTab() {
 interface SecurityView {
   require_2fa: boolean
   public_links: boolean
+  show_emails: boolean
   users: number
   users_without_2fa: number
   public_boards: number
@@ -183,13 +184,14 @@ function SecurityTab({ me }: { me: User }) {
   const qc = useQueryClient()
   const { data } = useQuery({ queryKey: ['admin-security'], queryFn: () => api.get<SecurityView>('/admin/security') })
   const save = useMutation({
-    mutationFn: (change: Partial<Pick<SecurityView, 'require_2fa' | 'public_links'>>) =>
-      api.put<SecurityView>('/admin/security', { require_2fa: data!.require_2fa, public_links: data!.public_links, ...change }),
+    mutationFn: (change: Partial<Pick<SecurityView, 'require_2fa' | 'public_links' | 'show_emails'>>) => api.put<SecurityView>('/admin/security', change),
     onSuccess: (v, change) => {
       qc.setQueryData(['admin-security'], v)
       qc.invalidateQueries({ queryKey: ['me'] })
       qc.invalidateQueries({ queryKey: ['admin-users'] })
+      qc.invalidateQueries({ queryKey: ['person-card'] })
       if (change.require_2fa !== undefined) toastSuccess(v.require_2fa ? t('security.turnedOn') : t('security.turnedOff'))
+      else if (change.show_emails !== undefined) toastSuccess(v.show_emails ? t('security.emailsOn') : t('security.emailsOff'))
       else toastSuccess(v.public_links ? t('security.linksOn') : t('security.linksOff'))
     },
     onError: toastError,
@@ -254,6 +256,29 @@ function SecurityTab({ me }: { me: User }) {
           />
         </div>
         <p className="text-sm text-muted">{t('security.publicBoards', { count: data.public_boards })}</p>
+      </section>
+      <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="font-semibold">{t('security.showEmails')}</h2>
+            <p className="mt-1 text-sm text-muted">{t('security.showEmailsHint')}</p>
+          </div>
+          <Toggle
+            checked={data.show_emails}
+            disabled={save.isPending}
+            onChange={async (on) => {
+              // showing everyone's address overrides each person's own choice: confirm it
+              const ok =
+                !on ||
+                (await ask({
+                  title: t('security.emailsOnTitle'),
+                  message: t('security.emailsOnMsg', { count: data.users }),
+                  confirmLabel: t('security.emailsOnConfirm'),
+                }))
+              if (ok) save.mutate({ show_emails: on })
+            }}
+          />
+        </div>
       </section>
     </div>
   )

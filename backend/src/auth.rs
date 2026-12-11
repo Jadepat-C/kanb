@@ -67,6 +67,8 @@ pub struct User {
     pub contact_links: serde_json::Value,
     /// the profile card shows the email too
     pub show_email: bool,
+    /// a super admin shows everyone's email on profile cards (Admin → Security), whatever `show_email` says
+    pub emails_forced: bool,
     pub created_at: DateTime<Utc>,
 }
 
@@ -74,6 +76,7 @@ pub const USER_COLUMNS: &str = "id, username, display_name, email, is_super_admi
      is_active, locale, theme, avatar_color, must_change_password, avatar_id, notify_email, notify_events, \
      (totp_enabled_at IS NOT NULL) AS totp_enabled, last_seen_at, \
      COALESCE((SELECT (value->>'require_2fa')::boolean FROM app_settings WHERE key = 'security'), false) AS require_2fa, \
+     COALESCE((SELECT (value->>'show_emails')::boolean FROM app_settings WHERE key = 'security'), false) AS emails_forced, \
      (password_hash IS NOT NULL) AS has_password, department_id, department_role_id, \
      COALESCE((SELECT CASE WHEN dr.is_admin THEN ARRAY['dept.edit', 'dept.members', 'dept.boards'] ELSE dr.permissions END \
                FROM department_roles dr WHERE dr.id = department_role_id), '{}') AS department_perms, \

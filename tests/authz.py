@@ -1474,6 +1474,7 @@ def person_card_flow(w: World, f: dict):
     o.ok("DELETE", f"/boards/{secret}")
     o.ok("DELETE", f"/boards/{secret}/permanent")
     # contact info
+    sec_before = a.ok("GET", "/admin/security")
     o.ok("PATCH", "/me", {"email": f"authz.{RUN}.owner@example.com"})
     me = o.ok("GET", "/me")
     expect("the email is hidden by default", me["show_email"] is False and out.ok("GET", f"/users/{o.id}/card")["email"] is None)
@@ -1489,6 +1490,15 @@ def person_card_flow(w: World, f: dict):
     expect("at most 3 other ways", o.call("PATCH", "/me", {"contact_links": [{"label": str(i), "value": "x"} for i in range(4)]})[0] == 400)
     expect("each needs both parts", o.call("PATCH", "/me", {"contact_links": [{"label": "LINE", "value": ""}]})[0] == 400)
     r = o.ok("PATCH", "/me", {"phone": "", "phone_code": "", "contact_links": [], "show_email": False})
+    # a super admin can show everyone's email, whatever they chose
+    expect("the owner's email is hidden by their choice", out.ok("GET", f"/users/{o.id}/card")["email"] is None)
+    expect("only super admins show everyone's email", o.call("PUT", "/admin/security", {"show_emails": True})[0] == 403)
+    a.ok("PUT", "/admin/security", {"show_emails": True})
+    expect("then every card shows the email", out.ok("GET", f"/users/{o.id}/card")["email"] == me["email"])
+    expect("and the person is told", o.ok("GET", "/me")["emails_forced"] is True)
+    expect("the other security settings are kept", a.ok("GET", "/admin/security")["public_links"] == sec_before["public_links"])
+    a.ok("PUT", "/admin/security", {"show_emails": False})
+    expect("off again: back to their own choice", out.ok("GET", f"/users/{o.id}/card")["email"] is None and o.ok("GET", "/me")["emails_forced"] is False)
     expect("it can all be cleared", r["phone"] is None and r["phone_code"] is None and r["contact_links"] == [] and out.ok("GET", f"/users/{o.id}/card")["email"] is None)
     o.ok("PATCH", "/me", {"email": ""})
     return n[0], problems

@@ -37,6 +37,8 @@ export interface User {
   phone_code: string | null
   contact_links: ContactLink[]
   show_email: boolean
+  /** a super admin shows everyone's email on profile cards (Admin → Security) */
+  emails_forced: boolean
   created_at: string
 }
 

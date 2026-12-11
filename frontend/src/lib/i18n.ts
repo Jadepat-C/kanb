@@ -273,7 +273,7 @@ const en = {
       can_create_boards_on: 'may create boards', can_create_boards_off: 'may not create boards', is_active_on: 'reactivated', is_active_off: 'deactivated',
     },
     area: { email: 'Email', notifications: 'Notifications', security: 'Security', announcement: 'Announcement', signup: 'Sign-up', sso: 'Single sign-on' },
-    publicLinksOn: 'public board links allowed', publicLinksOff: 'public board links turned off', require2faOn: 'two-factor sign-in required', require2faOff: 'two-factor sign-in optional', removed: 'removed',
+    publicLinksOn: 'public board links allowed', publicLinksOff: 'public board links turned off', showEmailsOn: 'everyone’s email shown on profile cards', showEmailsOff: 'emails shown only by choice', require2faOn: 'two-factor sign-in required', require2faOff: 'two-factor sign-in optional', removed: 'removed',
     tokensRevoked_one: '{{count}} API token revoked', tokensRevoked_other: '{{count}} API tokens revoked',
     newOwner: 'new owner: {{name}}', memberAs: '{{name}} as {{role}}', renamedFrom: 'was “{{from}}”', devices_one: '{{count}} device', devices_other: '{{count}} devices',
   },
@@ -350,6 +350,8 @@ const en = {
   },
   security: {
     title: 'Security', require2fa: 'Require two-factor sign-in',
+    showEmails: 'Show everyone’s email on profile cards', showEmailsHint: 'Off: a profile card shows someone’s email only if they switch it on in their profile. On: every card shows the person’s email, whatever they chose.',
+    emailsOnTitle: 'Show everyone’s email?', emailsOnMsg_one: 'The email address of {{count}} person will appear on their profile card for everyone who can sign in, even if they chose to hide it.', emailsOnMsg_other: 'The email addresses of all {{count}} people will appear on their profile cards for everyone who can sign in, even if they chose to hide them.', emailsOnConfirm: 'Show emails', emailsOn: 'Everyone’s email now shows on profile cards', emailsOff: 'Profile cards show only the emails people chose to share',
     require2faHint: 'Everyone must use an authenticator app code when signing in. People who haven’t set it up are asked to do so before they can use Kanb, and nobody can turn it off.',
     without_one: '{{count}} of {{total}} people hasn’t set it up yet.', without_other: '{{count}} of {{total}} people haven’t set it up yet.',
     allHave: 'All {{total}} people use two-factor sign-in.',
@@ -653,7 +655,7 @@ const en = {
   },
   contact: {
     title: 'Contact info', hint: 'Shown on your profile card, which everyone who can sign in to Kanb sees when they hover over your name or picture.',
-    showEmail: 'Show my email on my profile card', noEmail: 'no email set', phone: 'Phone', countryCode: 'Country code', noCode: 'Code', number: 'Phone number',
+    showEmail: 'Show my email on my profile card', noEmail: 'no email set', emailsForced: 'A super admin shows everyone’s email on profile cards, so yours is shown whatever you choose here.', phone: 'Phone', countryCode: 'Country code', noCode: 'Code', number: 'Phone number',
     others: 'Other ways to reach you (up to {{max}})', kind: 'App or service', value: 'ID, number or link', quick: 'Quick fill, or type any other:', add: 'Add a way to reach you',
     kindOf: 'Way to reach you {{n}}: app', valueOf: 'Way to reach you {{n}}: ID or link', removeOf: 'Remove way to reach you {{n}}',
     edit: 'Edit your contact info',
@@ -1013,7 +1015,7 @@ const th: Dict = {
       can_create_boards_on: 'สร้างบอร์ดได้', can_create_boards_off: 'สร้างบอร์ดไม่ได้', is_active_on: 'เปิดใช้งานอีกครั้ง', is_active_off: 'ปิดการใช้งาน',
     },
     area: { email: 'อีเมล', notifications: 'การแจ้งเตือน', security: 'ความปลอดภัย', announcement: 'ประกาศ', signup: 'การสมัครสมาชิก', sso: 'การลงชื่อเข้าใช้ครั้งเดียว' },
-    publicLinksOn: 'อนุญาตลิงก์สาธารณะของบอร์ด', publicLinksOff: 'ปิดลิงก์สาธารณะของบอร์ด', require2faOn: 'บังคับการยืนยันสองขั้นตอน', require2faOff: 'การยืนยันสองขั้นตอนไม่บังคับ', removed: 'นำออกแล้ว',
+    publicLinksOn: 'อนุญาตลิงก์สาธารณะของบอร์ด', publicLinksOff: 'ปิดลิงก์สาธารณะของบอร์ด', showEmailsOn: 'แสดงอีเมลของทุกคนในการ์ดโปรไฟล์', showEmailsOff: 'แสดงอีเมลเฉพาะที่เจ้าของเลือก', require2faOn: 'บังคับการยืนยันสองขั้นตอน', require2faOff: 'การยืนยันสองขั้นตอนไม่บังคับ', removed: 'นำออกแล้ว',
     tokensRevoked_other: 'เพิกถอนโทเค็น API {{count}} อัน',
     newOwner: 'เจ้าของใหม่: {{name}}', memberAs: '{{name}} เป็น {{role}}', renamedFrom: 'เดิมชื่อ “{{from}}”', devices_one: '{{count}} อุปกรณ์', devices_other: '{{count}} อุปกรณ์',
   },
@@ -1090,6 +1092,8 @@ const th: Dict = {
   },
   security: {
     title: 'ความปลอดภัย', require2fa: 'บังคับใช้การยืนยันตัวตนสองขั้นตอน',
+    showEmails: 'แสดงอีเมลของทุกคนในการ์ดโปรไฟล์', showEmailsHint: 'ปิด: การ์ดโปรไฟล์จะแสดงอีเมลเฉพาะคนที่เปิดไว้ในโปรไฟล์ของตัวเอง เปิด: การ์ดทุกใบแสดงอีเมล ไม่ว่าเจ้าของจะเลือกไว้อย่างไร',
+    emailsOnTitle: 'แสดงอีเมลของทุกคนหรือไม่?', emailsOnMsg_other: 'อีเมลของทั้ง {{count}} คนจะแสดงในการ์ดโปรไฟล์ให้ทุกคนที่เข้าสู่ระบบได้เห็น แม้เจ้าของจะเลือกซ่อนไว้', emailsOnConfirm: 'แสดงอีเมล', emailsOn: 'การ์ดโปรไฟล์แสดงอีเมลของทุกคนแล้ว', emailsOff: 'การ์ดโปรไฟล์แสดงเฉพาะอีเมลที่เจ้าของเลือกแชร์',
     require2faHint: 'ทุกคนต้องใส่รหัสจากแอปยืนยันตัวตนเมื่อเข้าสู่ระบบ ผู้ที่ยังไม่ได้ตั้งค่าจะถูกขอให้ตั้งค่าก่อนใช้งาน Kanb และไม่มีใครปิดได้',
     without_one: 'ยังไม่ได้ตั้งค่า {{count}} จาก {{total}} คน', without_other: 'ยังไม่ได้ตั้งค่า {{count}} จาก {{total}} คน',
     allHave: 'ทั้ง {{total}} คนใช้การยืนยันตัวตนสองขั้นตอนแล้ว',
@@ -1391,7 +1395,7 @@ const th: Dict = {
   },
   contact: {
     title: 'ข้อมูลติดต่อ', hint: 'แสดงในการ์ดโปรไฟล์ของคุณ ซึ่งทุกคนที่เข้าสู่ระบบ Kanb ได้จะเห็นเมื่อชี้ที่ชื่อหรือรูปของคุณ',
-    showEmail: 'แสดงอีเมลในการ์ดโปรไฟล์', noEmail: 'ยังไม่ได้ตั้งอีเมล', phone: 'โทรศัพท์', countryCode: 'รหัสประเทศ', noCode: 'รหัส', number: 'หมายเลขโทรศัพท์',
+    showEmail: 'แสดงอีเมลในการ์ดโปรไฟล์', noEmail: 'ยังไม่ได้ตั้งอีเมล', emailsForced: 'ผู้ดูแลระบบสูงสุดตั้งให้แสดงอีเมลของทุกคนในการ์ดโปรไฟล์ อีเมลของคุณจึงแสดงไม่ว่าจะเลือกอย่างไร', phone: 'โทรศัพท์', countryCode: 'รหัสประเทศ', noCode: 'รหัส', number: 'หมายเลขโทรศัพท์',
     others: 'ช่องทางติดต่ออื่น (สูงสุด {{max}} ช่องทาง)', kind: 'แอปหรือบริการ', value: 'ไอดี เบอร์ หรือลิงก์', quick: 'เลือกด่วน หรือพิมพ์ชื่ออื่นเองได้:', add: 'เพิ่มช่องทางติดต่อ',
     kindOf: 'ช่องทางที่ {{n}}: แอป', valueOf: 'ช่องทางที่ {{n}}: ไอดีหรือลิงก์', removeOf: 'ลบช่องทางที่ {{n}}',
     edit: 'แก้ไขข้อมูลติดต่อของคุณ',

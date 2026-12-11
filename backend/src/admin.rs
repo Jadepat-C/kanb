@@ -317,9 +317,17 @@ pub async fn profile_card(State(state): State<AppState>, CurrentUser(me): Curren
     .fetch_optional(&state.db)
     .await?;
     let (id, username, display_name, avatar_color, avatar_id, is_active, is_super_admin, created_at, dept, dept_color, dept_role, _) = row.ok_or(AppError::NotFound)?;
-    // contact info: the email only if they show it (or it's you)
-    let (email, show_email, phone, phone_code, contact_links): (Option<String>, bool, Option<String>, Option<String>, serde_json::Value) =
-        sqlx::query_as("SELECT email, show_email, phone, phone_code, contact_links FROM users WHERE id = $1").bind(id).fetch_one(&state.db).await?;
+    // contact info: the email only if they show it, or a super admin shows everyone's (Admin → Security), or it's you
+    let (email, own_choice, forced, phone, phone_code, contact_links): (Option<String>, bool, bool, Option<String>, Option<String>, serde_json::Value) =
+        sqlx::query_as(
+            "SELECT email, show_email, COALESCE((SELECT (value->>'show_emails')::boolean FROM app_settings WHERE key = $2), false),
+                    phone, phone_code, contact_links FROM users WHERE id = $1",
+        )
+        .bind(id)
+        .bind(SECURITY_KEY)
+        .fetch_one(&state.db)
+        .await?;
+    let show_email = own_choice || forced;
     let shared: Vec<(Uuid, String, String)> = sqlx::query_as(
         "SELECT b.id, b.name, b.color FROM boards b
          JOIN board_members them ON them.board_id = b.id AND them.user_id = $1
@@ -513,6 +521,9 @@ pub struct Security {
     require_2fa: bool,
     /// board owners may share a read-only public link (turning this off stops every existing link)
     public_links: bool,
+    /// every profile card shows the person's email, whatever their own choice (off: only people who switch it on)
+    #[serde(default)]
+    show_emails: bool,
 }
 
 /// A change to the security settings; a setting left out keeps its current value (an older page that doesn't know
@@ -521,6 +532,7 @@ pub struct Security {
 pub struct SecurityReq {
     require_2fa: Option<bool>,
     public_links: Option<bool>,
+    show_emails: Option<bool>,
 }
 
 /// Admin → Security allows public board links (on unless an admin turned it off).
@@ -547,9 +559,10 @@ pub struct SecurityView {
 }
 
 async fn security_view(state: &AppState) -> AppResult<SecurityView> {
-    let (require_2fa, public_links, users, without): (bool, bool, i64, i64) = sqlx::query_as(
+    let (require_2fa, public_links, show_emails, users, without): (bool, bool, bool, i64, i64) = sqlx::query_as(
         "SELECT COALESCE((SELECT (value->>'require_2fa')::boolean FROM app_settings WHERE key = $1), false),
                 COALESCE((SELECT (value->>'public_links')::boolean FROM app_settings WHERE key = $1), true),
+                COALESCE((SELECT (value->>'show_emails')::boolean FROM app_settings WHERE key = $1), false),
                 count(*), count(*) FILTER (WHERE totp_enabled_at IS NULL)
          FROM users WHERE deleted_at IS NULL AND is_active",
     )
@@ -558,7 +571,7 @@ async fn security_view(state: &AppState) -> AppResult<SecurityView> {
     .await?;
     let (public_boards,): (i64,) =
         sqlx::query_as("SELECT count(*) FROM boards WHERE public_token IS NOT NULL AND archived_at IS NULL").fetch_one(&state.db).await?;
-    Ok(SecurityView { settings: Security { require_2fa, public_links }, users, users_without_2fa: without, public_boards })
+    Ok(SecurityView { settings: Security { require_2fa, public_links, show_emails }, users, users_without_2fa: without, public_boards })
 }
 
 pub async fn get_security(State(state): State<AppState>, _a: SuperAdmin) -> AppResult<Json<SecurityView>> {
@@ -575,6 +588,7 @@ pub async fn save_security(
     let r = Security {
         require_2fa: req.require_2fa.unwrap_or(before.require_2fa),
         public_links: req.public_links.unwrap_or(before.public_links),
+        show_emails: req.show_emails.unwrap_or(before.show_emails),
     };
     sqlx::query(
         "INSERT INTO app_settings (key, value) VALUES ($1, $2)
@@ -599,6 +613,9 @@ pub async fn save_security(
             }
             if r.public_links != before.public_links {
                 d["public_links"] = r.public_links.into();
+            }
+            if r.show_emails != before.show_emails {
+                d["show_emails"] = r.show_emails.into();
             }
             d
         },
