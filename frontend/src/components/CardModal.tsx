@@ -25,9 +25,10 @@ import {
   Upload,
   Users,
   X,
+  ArchiveRestore,
 } from 'lucide-react'
 import { Dialog as RDialog } from 'radix-ui'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { api, fileUrl, upload } from '../lib/api'
@@ -53,16 +54,30 @@ import { Avatar, Button, ColorPicker, Input, Popover, Spinner } from './ui'
 
 /** "Due soon" reminder choices, minutes before the due date (1440 = the default). */
 const REMIND = [0, 15, 60, 180, 1440, 2880, 10080]
+/** Permissions that only let you look: an archived card keeps these and nothing else. */
+const VIEW_PERMS = new Set(['time.view', 'analytics.view', 'archive.view'])
+
+/** The board's helpers with every change switched off (an archived card is read-only until it's restored). */
+function readOnly(b: BoardHelpers): BoardHelpers {
+  return { ...b, can: (p) => VIEW_PERMS.has(p) && b.can(p), canCard: () => false, canAll: () => false, canCreateIn: () => false }
+}
+
 export function CardModal({
   cardId,
-  b,
+  b: boardHelpers,
   onClose,
   viewers = [],
   onEditingChange,
+  archived = false,
+  onRestore,
 }: {
   cardId: string
   b: BoardHelpers
   onClose: () => void
+  /** an archived card: shown read-only */
+  archived?: boolean
+  /** archived card: restore it (shown when allowed) */
+  onRestore?: () => void
   /** other people who have this card open */
   viewers?: Viewer[]
   /** tells the board (and so everyone else) whether you're typing in this card */
@@ -70,6 +85,7 @@ export function CardModal({
 }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
+  const b = useMemo(() => (archived ? readOnly(boardHelpers) : boardHelpers), [archived, boardHelpers])
   const boardId = b.data!.board.id
   const summary = b.data!.cards.find((c) => c.id === cardId)
   const q = useQuery({ queryKey: ['card', cardId], queryFn: () => api.get<CardDetail>(`/cards/${cardId}`), retry: false })
@@ -185,6 +201,17 @@ export function CardModal({
                       #{card.number} · {b.data!.lists.find((l) => l.id === card.list_id)?.name}
                     </div>
                     <Title value={card.title} disabled={!canEdit} onSave={(title) => patch.mutate({ title })} />
+                    {archived && (
+                      <div role="status" className="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                        <Archive size={14} className="shrink-0" />
+                        <span className="min-w-0 flex-1">{t('archive.readOnly')}</span>
+                        {onRestore && (
+                          <Button size="sm" onClick={onRestore}>
+                            <ArchiveRestore size={13} /> {t('archive.restore')}
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
                   {viewers.length > 0 && (
                     <div className="flex shrink-0 items-center gap-1.5 self-center rounded-full bg-black/5 py-1 pl-1 pr-2.5 text-xs dark:bg-white/10">
@@ -205,7 +232,7 @@ export function CardModal({
                       </span>
                     </div>
                   )}
-                  {q.data && (
+                  {q.data && !archived && (
                     <button
                       className={clsx(
                         'flex shrink-0 items-center gap-1 rounded px-1.5 py-1.5 text-xs hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer',
@@ -258,6 +285,7 @@ export function CardModal({
                     uploads={uploads}
                     canUpload={b.canCard('attachments.upload', summary)}
                     canDeleteAny={b.canCard('attachments.delete', summary)}
+                    readOnly={archived}
                     b={b}
                     onUpload={uploadFiles}
                     onChanged={refresh}
@@ -267,6 +295,7 @@ export function CardModal({
                   <Activity
                     cardId={cardId}
                     b={b}
+                    readOnly={archived}
                     uploader={uploader}
                     tab={tab}
                     onTab={setTab}
@@ -343,6 +372,7 @@ function Attachments({
   uploads,
   canUpload,
   canDeleteAny,
+  readOnly: locked = false,
   b,
   onUpload,
   onChanged,
@@ -352,6 +382,8 @@ function Attachments({
   uploads: { name: string; pct: number }[]
   canUpload: boolean
   canDeleteAny: boolean
+  /** archived card: even your own files can't be removed */
+  readOnly?: boolean
   b: BoardHelpers
   onUpload: (f: File[]) => void
   onChanged: () => void
@@ -413,7 +445,7 @@ function Attachments({
               <a href={`${fileUrl(a.id)}?download=1`} className="rounded p-1 text-muted hover:bg-black/5 dark:hover:bg-white/10" title="download">
                 <Download size={15} />
               </a>
-              {(canDeleteAny || a.uploaded_by === me?.id) && (
+              {!locked && (canDeleteAny || a.uploaded_by === me?.id) && (
                 <button
                   onClick={async () =>
                     (await ask({
@@ -478,6 +510,7 @@ function CardTabs({ cardId, tab, onTab, action }: { cardId: string; tab: CardTab
 function Activity({
   cardId,
   b,
+  readOnly: locked = false,
   uploader,
   tab,
   onTab,
@@ -486,6 +519,8 @@ function Activity({
 }: {
   cardId: string
   b: BoardHelpers
+  /** archived card: even your own comments can't be changed */
+  readOnly?: boolean
   uploader: Uploader
   tab: CardTab
   onTab: (t: CardTab) => void
@@ -592,12 +627,12 @@ function Activity({
                     {i.edited && ` · ${t('card.edited')}`}
                   </span>
                   <span className="ml-auto flex gap-1">
-                    {i.author_id === me?.id && (
+                    {!locked && i.author_id === me?.id && (
                       <button onClick={() => setEditing(i.id)} className="text-muted hover:text-[var(--text)] cursor-pointer">
                         <Pencil size={13} />
                       </button>
                     )}
-                    {(i.author_id === me?.id || b.can('comments.moderate')) && (
+                    {!locked && (i.author_id === me?.id || b.can('comments.moderate')) && (
                       <button
                         onClick={async () =>
                           (await ask({ title: t('common.delete'), message: t('card.deleteCommentMsg'), confirmLabel: t('common.delete'), danger: true })) &&
@@ -629,7 +664,7 @@ function Activity({
                 <EventIcon kind={i.kind} />
               </span>
               <span className="min-w-0">
-                <span className="font-medium text-[var(--text)]">{name(i.actor_id, i.actor_name)}</span> <EventText kind={i.kind} data={i.data} />
+                <span className="font-medium text-[var(--text)]">{i.data?.auto ? t('bin.actor') : name(i.actor_id, i.actor_name)}</span> <EventText kind={i.kind} data={i.data} />
                 <span className="ml-1.5" title={fmtDate(i.created_at, true)}>
                   · {fmtRelative(i.created_at)}
                 </span>

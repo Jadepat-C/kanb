@@ -36,7 +36,7 @@ import { useDragSensors } from '../lib/dnd'
 import { templateDue, type CardSummary, type CardTemplate, type List, type Member } from '../lib/types'
 import { avatarUrl, label as userLabel } from '../lib/user'
 import { CardGhost, CardTile } from './CardTile'
-import { ColumnMenuItems, LinkedStatusDot, QuickAdd, useColumnActions } from './Column'
+import { BinBadge, ColumnMenuItems, LinkedStatusDot, QuickAdd, useColumnActions } from './Column'
 import { askText } from './dialogs'
 import { ContextMenu, CTX, DROP, keepFocusAfterClose, MItem, MSep, MSub, type MenuKit } from './menu'
 import { toast, toastError, toastSuccess } from './toast'
@@ -626,6 +626,7 @@ function ColumnHeader({
             <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold">
               <span className="truncate">{list.name}</span>
               <LinkedStatusDot list={list} b={b} />
+              <BinBadge list={list} b={b} />
             </span>
           )}
           {!list.folded && (

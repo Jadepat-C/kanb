@@ -102,6 +102,10 @@ export interface Board {
   updated_at: string
   /** who new cards are assigned to; {} = off */
   auto_assign: Partial<AutoAssign>
+  /** what bin columns do with cards left in them */
+  bin_action: 'archive' | 'delete'
+  /** days without activity before they do it */
+  bin_days: number
 }
 
 export interface AutoAssign {
@@ -122,6 +126,8 @@ export interface List {
   wip_limit: number | null
   /** linked statuses: a card moved here gets one (asked when several), a card given one moves here */
   status_ids: string[]
+  /** a bin: cards left here with no activity are archived or deleted (the board's bin_action / bin_days) */
+  is_bin: boolean
 }
 
 export interface Status {

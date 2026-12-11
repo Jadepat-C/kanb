@@ -28,6 +28,8 @@ pub struct Model {
     pub cards: Vec<MCard>,
     /// Kanb exports: card templates, as exported
     pub card_templates: Vec<Value>,
+    /// Kanb exports: what bin columns do, as (action, days)
+    pub bin: Option<(String, i32)>,
     pub warnings: Vec<String>,
 }
 
@@ -38,6 +40,8 @@ pub struct MList {
     pub wip_limit: Option<i32>,
     /// linked statuses, by name (Kanb's own files)
     pub statuses: Vec<String>,
+    /// a bin column (Kanb's own files)
+    pub bin: bool,
 }
 
 pub struct MStatus {
@@ -253,7 +257,7 @@ pub fn trello(v: &Value) -> Model {
     let mut lists: Vec<&Value> = arr(v, "lists").iter().collect();
     lists.sort_by(|a, b| num(a, "pos").total_cmp(&num(b, "pos")));
     let list_index: HashMap<&str, usize> = lists.iter().enumerate().map(|(i, l)| (s(l, "id"), i)).collect();
-    m.lists = lists.iter().take(MAX_LISTS).map(|l| MList { name: name(s(l, "name")), archived: b(l, "closed"), color: None, wip_limit: None, statuses: Vec::new() }).collect();
+    m.lists = lists.iter().take(MAX_LISTS).map(|l| MList { name: name(s(l, "name")), archived: b(l, "closed"), color: None, wip_limit: None, statuses: Vec::new(), bin: false }).collect();
     let label_index: HashMap<&str, usize> = arr(v, "labels")
         .iter()
         .take(MAX_LABELS)
@@ -369,7 +373,7 @@ pub fn wekan(v: &Value) -> Model {
     m.lists = lists
         .iter()
         .take(MAX_LISTS)
-        .map(|l| MList { name: name(s(l, "title")), archived: b(l, "archived"), color: l.get("color").and_then(|c| c.as_str()).and_then(named), wip_limit: None, statuses: Vec::new() })
+        .map(|l| MList { name: name(s(l, "title")), archived: b(l, "archived"), color: l.get("color").and_then(|c| c.as_str()).and_then(named), wip_limit: None, statuses: Vec::new(), bin: false })
         .collect();
     let label_index: HashMap<String, usize> = arr(v, "labels")
         .iter()
@@ -477,6 +481,10 @@ fn kanb_person(s: &str) -> Person {
 pub fn kanb(v: &Value) -> Model {
     let bd = v.get("board").cloned().unwrap_or(Value::Null);
     let mut m = Model { source: "Kanb", name: name(s(&bd, "name")), description: body(s(&bd, "description")), color: hex(s(&bd, "color")), ..Default::default() };
+    m.bin = bd
+        .get("bin")
+        .and_then(|x| Some((x.get("action")?.as_str()?.to_string(), x.get("days")?.as_i64()? as i32)))
+        .filter(|(a, d)| matches!(a.as_str(), "archive" | "delete") && (1..=365).contains(d));
     m.lists = arr(v, "columns")
         .iter()
         .take(MAX_LISTS)
@@ -485,6 +493,7 @@ pub fn kanb(v: &Value) -> Model {
             archived: b(l, "archived"),
             color: l.get("color").and_then(|c| c.as_str()).and_then(hex),
             wip_limit: l.get("wip_limit").and_then(|x| x.as_i64()).map(|x| x as i32).filter(|x| *x > 0),
+            bin: b(l, "bin"),
             // "statuses" since 0.5.2, "status" (one) in 0.5.1 exports
             statuses: l
                 .get("statuses")
@@ -756,7 +765,7 @@ pub fn csv(rows: &[Vec<String>], map: &CsvMap, file_name: &str) -> Model {
         let list = match m.lists.iter().position(|l| l.name == col) {
             Some(i) => i,
             None if m.lists.len() < MAX_LISTS => {
-                m.lists.push(MList { name: col, archived: false, color: None, wip_limit: None, statuses: Vec::new() });
+                m.lists.push(MList { name: col, archived: false, color: None, wip_limit: None, statuses: Vec::new(), bin: false });
                 m.lists.len() - 1
             }
             None => continue,

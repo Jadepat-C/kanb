@@ -572,7 +572,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, tokens_flow):
+        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, tokens_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1270,6 +1270,89 @@ def time_perms_flow(w: World, f: dict):
     x.ok("DELETE", f"/time/{mine}")
     o.ok("PATCH", f"/boards/{board}/members/{x.id}", {"role_id": f["role_viewer"]})
     o.ok("DELETE", f"/roles/{role}")
+    return n[0], problems
+
+
+def bin_flow(w: World, f: dict):
+    """Bin columns (settings and who may set them up) and reading archived cards (archive.view)."""
+    expect, problems, n = checker("bins and archive")
+    o, v, x = w.people["owner"], w.people["viewer"], w.extra
+    board = o.ok("POST", "/boards", {"name": "authz bins " + RUN, "description": "", "lists": ["Todo", "Bin"]})["id"]
+    d = o.ok("GET", f"/boards/{board}")
+    todo, binl = (l["id"] for l in d["lists"])
+    roles = {r["name"]: r for r in d["roles"]}
+    expect("every default role may see the archive", all("archive.view" in roles[r]["permissions"] for r in roles))
+    expect("a new board's bins archive after 30 days", d["board"]["bin_action"] == "archive" and d["board"]["bin_days"] == 30)
+    expect("columns aren't bins to begin with", not any(l["is_bin"] for l in d["lists"]))
+    # settings
+    expect("an unknown bin action is refused", o.call("PATCH", f"/boards/{board}", {"bin_action": "shred"})[0] == 400)
+    expect("0 days is refused", o.call("PATCH", f"/boards/{board}", {"bin_days": 0})[0] == 400)
+    expect("more than a year is refused", o.call("PATCH", f"/boards/{board}", {"bin_days": 366})[0] == 400)
+    expect("the owner sets 7 days", o.ok("PATCH", f"/boards/{board}", {"bin_days": 7})["bin_days"] == 7)
+    o.ok("POST", f"/boards/{board}/members", {"user_id": v.id, "role_id": roles["Viewer"]["id"]})
+    expect("a viewer can't change the bin setting", v.call("PATCH", f"/boards/{board}", {"bin_days": 14})[0] == 403)
+    expect("nor make a column a bin", v.call("PATCH", f"/lists/{binl}", {"is_bin": True})[0] == 403)
+    # making a column a bin needs the right to archive (or delete) every card
+    role = o.ok("POST", f"/boards/{board}/roles", {"name": "authz bin " + secrets.token_hex(2), "permissions": ["lists.edit"]})["id"]
+    o.ok("POST", f"/boards/{board}/members", {"user_id": x.id, "role_id": role})
+    expect("column editing alone can't make a bin", x.call("PATCH", f"/lists/{binl}", {"is_bin": True})[0] == 403)
+    o.ok("PATCH", f"/roles/{role}", {"permissions": ["lists.edit", "cards.archive"], "own_cards_only": True})
+    expect("nor archiving only your own cards", x.call("PATCH", f"/lists/{binl}", {"is_bin": True})[0] == 403)
+    o.ok("PATCH", f"/roles/{role}", {"permissions": ["lists.edit", "cards.archive", "board.manage"], "own_cards_only": False})
+    expect("archiving every card can", x.call("PATCH", f"/lists/{binl}", {"is_bin": True})[0] == 200)
+    expect("the column says it's a bin", next(l for l in o.ok("GET", f"/boards/{board}")["lists"] if l["id"] == binl)["is_bin"])
+    expect("switching bins to delete needs cards.delete", x.call("PATCH", f"/boards/{board}", {"bin_action": "delete"})[0] == 403)
+    expect("saving the same setting again is fine", x.call("PATCH", f"/boards/{board}", {"bin_action": "archive", "bin_days": 7})[0] == 200)
+    o.ok("PATCH", f"/boards/{board}", {"bin_action": "delete"})
+    o.ok("PATCH", f"/lists/{binl}", {"is_bin": False})
+    expect("with delete, making a bin needs cards.delete", x.call("PATCH", f"/lists/{binl}", {"is_bin": True})[0] == 403)
+    expect("and so does changing the time", x.call("PATCH", f"/boards/{board}", {"bin_days": 14})[0] == 403)
+    o.ok("PATCH", f"/boards/{board}", {"bin_action": "archive"})
+    o.ok("PATCH", f"/lists/{binl}", {"is_bin": True})
+    # the setting travels with templates and export → import
+    bt = o.ok("POST", f"/boards/{board}/save-as-template", {"name": "authz bin tpl " + RUN})
+    nb = o.ok("POST", "/boards", {"name": "authz bin from tpl " + RUN, "description": "", "lists": [], "template_id": bt["id"]})["id"]
+    nd = o.ok("GET", f"/boards/{nb}")
+    expect("a board made from a template keeps its bin", [l["name"] for l in nd["lists"] if l["is_bin"]] == ["Bin"] and nd["board"]["bin_days"] == 7)
+    exported = o.ok("GET", f"/boards/{board}/export?format=json")
+    expect("the export marks the bin", any(c.get("bin") for c in exported.get("columns", [])) and exported["board"].get("bin") == {"action": "archive", "days": 7})
+    code, imported = o.upload("/import", "bin.json", json.dumps(exported).encode(), "application/json", {"name": "authz bin import " + RUN})
+    ib = imported.get("board_id") if code == 200 else None
+    idd = o.ok("GET", f"/boards/{ib}") if ib else {"lists": [], "board": {}}
+    expect("an imported board keeps its bin", [l["name"] for l in idd["lists"] if l["is_bin"]] == ["Bin"] and idd["board"].get("bin_days") == 7)
+    for extra in filter(None, (nb, ib)):
+        o.ok("DELETE", f"/boards/{extra}")
+        o.ok("DELETE", f"/boards/{extra}/permanent")
+    o.ok("DELETE", f"/board-templates/{bt['id']}")
+    # reading archived cards
+    card = o.ok("POST", f"/lists/{todo}/cards", {"title": "authz archived read"})["id"]
+    cm = o.ok("POST", f"/cards/{card}/comments", {"body": "still readable"})["id"]
+    st, att = o.upload(f"/cards/{card}/attachments", "kept.txt", b"kept")
+    att_id = att["id"] if st == 200 else None
+    o.ok("DELETE", f"/cards/{card}")
+    expect("a viewer lists the archive", any(c["id"] == card for c in v.ok("GET", f"/boards/{board}/archived-cards")))
+    expect("and opens the archived card", v.ok("GET", f"/cards/{card}")["card"]["title"] == "authz archived read")
+    expect("with its history", any(i.get("body") == "still readable" for i in v.ok("GET", f"/cards/{card}/timeline")))
+    expect("its files", att_id is not None and v.call("GET", f"/files/{att_id}")[0] == 200)
+    t = v.ok("GET", f"/cards/{card}/time")
+    expect("and its timesheet, read-only", t["can_log"] is False and t["can_manage"] is False and t["can_estimate"] is False)
+    expect("an archived card can't be changed", o.call("PATCH", f"/cards/{card}", {"title": "nope"})[0] == 404)
+    expect("nor commented on", o.call("POST", f"/cards/{card}/comments", {"body": "nope"})[0] in (403, 404))
+    expect("your own comment on it can't be edited", o.call("PATCH", f"/comments/{cm}", {"body": "nope"})[0] == 404)
+    expect("nor deleted", o.call("DELETE", f"/comments/{cm}")[0] == 404)
+    expect("nor your own file on it", att_id is not None and o.call("DELETE", f"/attachments/{att_id}")[0] == 404)
+    o.ok("PATCH", f"/roles/{role}", {"permissions": ["cards.edit"]})
+    expect("without archive.view the archive is hidden", x.call("GET", f"/boards/{board}/archived-cards")[0] == 403)
+    expect("and archived columns too", x.call("GET", f"/boards/{board}/archived-lists")[0] == 403)
+    expect("an archived card can't be opened", x.call("GET", f"/cards/{card}")[0] == 403)
+    expect("nor its history", x.call("GET", f"/cards/{card}/timeline")[0] == 403)
+    expect("nor its timesheet", x.call("GET", f"/cards/{card}/time")[0] == 403)
+    expect("nor its files", att_id is not None and x.call("GET", f"/files/{att_id}")[0] == 403)
+    live = o.ok("POST", f"/lists/{todo}/cards", {"title": "authz live"})["id"]
+    expect("cards on the board still open", x.call("GET", f"/cards/{live}")[0] == 200)
+    expect("a restored card opens again", o.call("POST", f"/cards/{card}/restore")[0] == 200 and x.call("GET", f"/cards/{card}")[0] == 200)
+    o.ok("DELETE", f"/boards/{board}")
+    o.ok("DELETE", f"/boards/{board}/permanent")
     return n[0], problems
 
 

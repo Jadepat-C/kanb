@@ -18,6 +18,7 @@ pub const LABELS_MANAGE: &str = "labels.manage";
 pub const TEMPLATES_MANAGE: &str = "templates.manage";
 pub const NOTIFICATIONS_MANAGE: &str = "notifications.manage"; // board chat/push channels
 pub const ANALYTICS_VIEW: &str = "analytics.view"; // the board's Analytics view (KPIs)
+pub const ARCHIVE_VIEW: &str = "archive.view"; // see the archive and open archived cards (read-only)
 // Members & roles
 pub const MEMBERS_MANAGE: &str = "members.manage"; // add / remove members, change their role
 pub const ROLES_MANAGE: &str = "roles.manage"; // create / edit / delete roles
@@ -51,7 +52,7 @@ pub const ATTACHMENTS_DELETE: &str = "attachments.delete";
 
 /// Permissions by topic, in display order (the role editor shows these groups).
 pub const GROUPS: &[(&str, &[&str])] = &[
-    ("board", &[BOARD_MANAGE, STATUSES_MANAGE, LABELS_MANAGE, TEMPLATES_MANAGE, NOTIFICATIONS_MANAGE, ANALYTICS_VIEW, BOARD_ARCHIVE, BOARD_DELETE]),
+    ("board", &[BOARD_MANAGE, STATUSES_MANAGE, LABELS_MANAGE, TEMPLATES_MANAGE, NOTIFICATIONS_MANAGE, ANALYTICS_VIEW, ARCHIVE_VIEW, BOARD_ARCHIVE, BOARD_DELETE]),
     ("members", &[MEMBERS_MANAGE, ROLES_MANAGE]),
     ("lists", &[LISTS_CREATE, LISTS_EDIT, LISTS_ARCHIVE, LISTS_DELETE]),
     ("cards", &[CARDS_CREATE, CARDS_EDIT, CARDS_STATUS, CARDS_DUE, CARDS_DEPENDENCIES, CARDS_ASSIGN, CARDS_LABELS, CARDS_MOVE, CARDS_ARCHIVE, CARDS_DELETE]),
@@ -67,6 +68,7 @@ pub const ALL: &[&str] = &[
     TEMPLATES_MANAGE,
     NOTIFICATIONS_MANAGE,
     ANALYTICS_VIEW,
+    ARCHIVE_VIEW,
     BOARD_ARCHIVE,
     BOARD_DELETE,
     MEMBERS_MANAGE,
@@ -104,6 +106,7 @@ pub fn default_roles() -> Vec<(&'static str, bool, Vec<&'static str>)> {
             "Editor",
             false,
             vec![
+                ARCHIVE_VIEW,
                 LABELS_MANAGE,
                 TEMPLATES_MANAGE,
                 CARDS_CREATE,
@@ -124,8 +127,8 @@ pub fn default_roles() -> Vec<(&'static str, bool, Vec<&'static str>)> {
                 ATTACHMENTS_DELETE,
             ],
         ),
-        ("Commenter", false, vec![COMMENTS_CREATE, TIME_VIEW]),
-        ("Viewer", false, vec![TIME_VIEW]),
+        ("Commenter", false, vec![COMMENTS_CREATE, TIME_VIEW, ARCHIVE_VIEW]),
+        ("Viewer", false, vec![TIME_VIEW, ARCHIVE_VIEW]),
     ]
 }
 
@@ -259,6 +262,22 @@ pub async fn board_of_card(db: &PgPool, card_id: Uuid) -> AppResult<Uuid> {
         .fetch_one(db)
         .await?;
     Ok(b)
+}
+
+/// For reading a card (details, history, time, files): its board, the reader's access, and whether it's archived
+/// (the card or its column). Archived cards need "archive.view"; nobody may change them until they're restored.
+pub async fn card_for_read(db: &PgPool, user: &User, card_id: Uuid) -> AppResult<(Uuid, BoardAccess, bool)> {
+    let (board_id, archived): (Uuid, bool) = sqlx::query_as(
+        "SELECT c.board_id, (c.archived_at IS NOT NULL OR l.archived_at IS NOT NULL) FROM cards c JOIN lists l ON l.id = c.list_id WHERE c.id = $1",
+    )
+    .bind(card_id)
+    .fetch_one(db)
+    .await?;
+    let access = board_access(db, user, board_id).await?;
+    if archived {
+        access.require(ARCHIVE_VIEW)?;
+    }
+    Ok((board_id, access, archived))
 }
 
 /// Board of a card and who created it (for "only cards they created" roles).

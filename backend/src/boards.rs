@@ -27,7 +27,13 @@ pub struct Board {
     pub updated_at: DateTime<Utc>,
     /// who new cards are assigned to (see [`AutoAssign`])
     pub auto_assign: serde_json::Value,
+    /// bin columns: what happens to a card left in one ("archive" or "delete") after `bin_days` without activity
+    pub bin_action: String,
+    pub bin_days: i32,
 }
+
+/// The columns of [`Board`], for SELECT and RETURNING.
+pub const BOARD_COLS: &str = "id, name, description, color, created_at, updated_at, auto_assign, bin_action, bin_days";
 
 /// Board setting: assign every new card to its creator and/or chosen members. A card template's assignees, or
 /// assignees picked for the card (a recurring rule's), take its place.
@@ -178,10 +184,10 @@ pub async fn insert_board(
     color: Option<&str>,
     lists: &[String],
 ) -> AppResult<(Board, Vec<Uuid>, Vec<Uuid>)> {
-    let board: Board = sqlx::query_as(
+    let board: Board = sqlx::query_as(sqlf!(
         "INSERT INTO boards (id, name, description, color, created_by) VALUES ($1,$2,$3,COALESCE($4,'#2f5bd3'),$5)
-         RETURNING id, name, description, color, created_at, updated_at, auto_assign",
-    )
+         RETURNING {BOARD_COLS}",
+    ))
     .bind(Uuid::now_v7())
     .bind(name)
     .bind(description)
@@ -256,6 +262,8 @@ pub struct List {
     pub color: Option<String>,
     pub folded: bool,
     pub wip_limit: Option<i32>,
+    /// a bin: cards left here without activity are archived or deleted (the board's `bin_action` / `bin_days`)
+    pub is_bin: bool,
     /// linked statuses: a card moved here gets one of them (asked when there are several), a card given one moves here
     pub status_ids: Vec<Uuid>,
 }
@@ -338,12 +346,12 @@ pub async fn get_board(
     let _slot = crate::heavy(&state).await;
     let db = &state.db;
     let board: Board =
-        sqlx::query_as("SELECT id, name, description, color, created_at, updated_at, auto_assign FROM boards WHERE id = $1")
+        sqlx::query_as(sqlf!("SELECT {BOARD_COLS} FROM boards WHERE id = $1"))
             .bind(id)
             .fetch_one(db)
             .await?;
     let lists: Vec<List> = sqlx::query_as(sqlf!(
-        r#"SELECT id, name, position, color, folded, wip_limit, {LIST_STATUS_IDS} FROM lists WHERE board_id = $1 AND archived_at IS NULL
+        r#"SELECT id, name, position, color, folded, wip_limit, is_bin, {LIST_STATUS_IDS} FROM lists WHERE board_id = $1 AND archived_at IS NULL
            ORDER BY position COLLATE "C""#
     ))
     .bind(id)
@@ -400,6 +408,10 @@ pub struct UpdateBoard {
     description: Option<String>,
     color: Option<String>,
     auto_assign: Option<AutoAssign>,
+    /// bin columns: "archive" or "delete"
+    bin_action: Option<String>,
+    /// bin columns: days without activity (1–365)
+    bin_days: Option<i32>,
 }
 
 pub async fn update_board(
@@ -430,18 +442,34 @@ pub async fn update_board(
     if r.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
         return Err(AppError::BadRequest("name_required"));
     }
-    let b: Board = sqlx::query_as(
+    if r.bin_action.as_deref().is_some_and(|a| !matches!(a, "archive" | "delete")) || r.bin_days.is_some_and(|d| !(1..=365).contains(&d)) {
+        return Err(AppError::BadRequest("invalid_bin"));
+    }
+    // bin columns act on every card that ends up in them: changing how needs that right on every card
+    let (cur_action, cur_days): (String, i32) = sqlx::query_as("SELECT bin_action, bin_days FROM boards WHERE id = $1").bind(id).fetch_one(&state.db).await?;
+    let action = r.bin_action.as_deref().unwrap_or(&cur_action);
+    if r.bin_action.as_deref().is_some_and(|a| a != cur_action) || r.bin_days.is_some_and(|d| d != cur_days) {
+        access.require_all(if action == "delete" { perms::CARDS_DELETE } else { perms::CARDS_ARCHIVE })?;
+    }
+    // switching to "delete" or shortening the time restarts every bin's clock: nothing goes at once
+    let restart_bins = (r.bin_action.as_deref() == Some("delete") && cur_action != "delete") || r.bin_days.is_some_and(|d| d < cur_days);
+    let b: Board = sqlx::query_as(sqlf!(
         "UPDATE boards SET name = COALESCE($2, name), description = COALESCE($3, description), color = COALESCE($4, color),
-         auto_assign = COALESCE($5, auto_assign),
-         updated_at = now() WHERE id = $1 RETURNING id, name, description, color, created_at, updated_at, auto_assign",
-    )
+         auto_assign = COALESCE($5, auto_assign), bin_action = COALESCE($6, bin_action), bin_days = COALESCE($7, bin_days),
+         updated_at = now() WHERE id = $1 RETURNING {BOARD_COLS}"
+    ))
     .bind(id)
     .bind(r.name.map(|s| s.trim().to_string()))
     .bind(r.description)
     .bind(r.color)
     .bind(auto_assign)
+    .bind(r.bin_action)
+    .bind(r.bin_days)
     .fetch_one(&state.db)
     .await?;
+    if restart_bins {
+        sqlx::query("UPDATE lists SET bin_since = now() WHERE board_id = $1 AND is_bin").bind(id).execute(&state.db).await?;
+    }
     state.hub.notify(id, "board", None, u.id);
     let mut data = serde_json::json!({ "board_name": b.name });
     if b.name != old_name {
@@ -523,7 +551,7 @@ pub async fn create_list(
     let pos = position::between(last.as_ref().map(|l| l.0.as_str()), None);
     let list: List = sqlx::query_as(
         "INSERT INTO lists (id, board_id, name, position) VALUES ($1,$2,$3,$4)
-         RETURNING id, name, position, color, folded, wip_limit, '{}'::uuid[] AS status_ids",
+         RETURNING id, name, position, color, folded, wip_limit, is_bin, '{}'::uuid[] AS status_ids",
     )
     .bind(Uuid::now_v7())
     .bind(board_id)
@@ -551,6 +579,8 @@ pub struct UpdateList {
     status_id: Option<Option<Uuid>>,
     /// New index among the board's lists (0-based).
     index: Option<usize>,
+    /// make the column a bin (or a normal column again)
+    is_bin: Option<bool>,
 }
 
 pub async fn update_list(
@@ -561,7 +591,13 @@ pub async fn update_list(
 ) -> AppResult<Json<List>> {
     check_color(r.color.as_ref().and_then(|c| c.as_deref()))?;
     let board_id = board_of_list(&state.db, id).await?;
-    board_access(&state.db, &u, board_id).await?.require(perms::LISTS_EDIT)?;
+    let access = board_access(&state.db, &u, board_id).await?;
+    access.require(perms::LISTS_EDIT)?;
+    if r.is_bin == Some(true) {
+        // a bin archives or deletes whatever lands in it: it needs that right on every card
+        let (action,): (String,) = sqlx::query_as("SELECT bin_action FROM boards WHERE id = $1").bind(board_id).fetch_one(&state.db).await?;
+        access.require_all(if action == "delete" { perms::CARDS_DELETE } else { perms::CARDS_ARCHIVE })?;
+    }
     let links: Option<Vec<Uuid>> = match (r.status_ids, r.status_id) {
         (Some(mut ids), _) => {
             ids.sort();
@@ -600,7 +636,9 @@ pub async fn update_list(
         "UPDATE lists SET name = COALESCE($2, name), folded = COALESCE($3, folded),
             color = CASE WHEN $4 THEN $5 ELSE color END,
             wip_limit = CASE WHEN $6 THEN $7 ELSE wip_limit END,
-            position = COALESCE($8, position)
+            position = COALESCE($8, position),
+            bin_since = CASE WHEN $9 AND NOT is_bin THEN now() ELSE bin_since END,
+            is_bin = COALESCE($9, is_bin)
          WHERE id = $1",
     )
     .bind(id)
@@ -611,13 +649,14 @@ pub async fn update_list(
     .bind(r.wip_limit.is_some())
     .bind(r.wip_limit.flatten())
     .bind(new_pos)
+    .bind(r.is_bin)
     .execute(&mut *tx)
     .await?;
     if let Some(ids) = &links {
         sqlx::query("DELETE FROM list_statuses WHERE list_id = $1").bind(id).execute(&mut *tx).await?;
         sqlx::query("INSERT INTO list_statuses (list_id, status_id) SELECT $1, unnest($2::uuid[])").bind(id).bind(ids).execute(&mut *tx).await?;
     }
-    let list: List = sqlx::query_as(sqlf!("SELECT id, name, position, color, folded, wip_limit, {LIST_STATUS_IDS} FROM lists WHERE id = $1"))
+    let list: List = sqlx::query_as(sqlf!("SELECT id, name, position, color, folded, wip_limit, is_bin, {LIST_STATUS_IDS} FROM lists WHERE id = $1"))
         .bind(id)
         .fetch_one(&mut *tx)
         .await?;
@@ -705,7 +744,7 @@ pub async fn archived_lists(
     CurrentUser(u): CurrentUser,
     Path(board_id): Path<Uuid>,
 ) -> AppResult<Json<Vec<ArchivedList>>> {
-    board_access(&state.db, &u, board_id).await?;
+    board_access(&state.db, &u, board_id).await?.require(perms::ARCHIVE_VIEW)?;
     let rows: Vec<ArchivedList> = sqlx::query_as(
         "SELECT l.id, l.name, l.archived_at,
                 (SELECT count(*) FROM cards c WHERE c.list_id = l.id AND c.archived_at IS NULL) AS card_count

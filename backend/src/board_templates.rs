@@ -33,6 +33,16 @@ pub struct TList {
     /// 0.5.1 templates: one linked status (read, then folded into `statuses`)
     #[serde(default, skip_serializing)]
     pub status: Option<String>,
+    /// a bin column (see `bins`)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bin: bool,
+}
+
+/// The board's bin column setting, kept in templates.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct BinSetting {
+    pub action: String,
+    pub days: i32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -89,6 +99,9 @@ pub struct Data {
     pub card_templates: Vec<TCardTemplate>,
     #[serde(default)]
     pub cards: Vec<TCard>,
+    /// what bin columns do (absent: the defaults)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bin: Option<BinSetting>,
 }
 
 fn clean_color(c: &str) -> Option<String> {
@@ -113,8 +126,10 @@ fn sanitize(mut d: Data) -> AppResult<Data> {
             wip_limit: l.wip_limit.filter(|w| (1..=999).contains(w)),
             statuses: l.statuses.into_iter().chain(l.status).map(|s| trim_to(&s, 100)).filter(|s| !s.trim().is_empty()).take(50).collect(),
             status: None,
+            bin: l.bin,
         })
         .collect();
+    d.bin = d.bin.filter(|b| matches!(b.action.as_str(), "archive" | "delete") && (1..=365).contains(&b.days));
     if d.lists.is_empty() {
         return Err(AppError::BadRequest("template_needs_column"));
     }
@@ -274,12 +289,13 @@ pub struct FromBoard {
 pub async fn from_board(State(state): State<AppState>, CurrentUser(u): CurrentUser, Path(board_id): Path<Uuid>, Json(r): Json<FromBoard>) -> AppResult<Json<Value>> {
     can_make(&u)?;
     board_access(&state.db, &u, board_id).await?;
-    let (bname, bdesc, bcolor): (String, String, String) =
-        sqlx::query_as("SELECT name, description, color FROM boards WHERE id = $1").bind(board_id).fetch_one(&state.db).await?;
-    let lists: Vec<(Uuid, String, Option<String>, Option<i32>, Vec<String>)> = sqlx::query_as(
+    let (bname, bdesc, bcolor, bin_action, bin_days): (String, String, String, String, i32) =
+        sqlx::query_as("SELECT name, description, color, bin_action, bin_days FROM boards WHERE id = $1").bind(board_id).fetch_one(&state.db).await?;
+    let lists: Vec<(Uuid, String, Option<String>, Option<i32>, Vec<String>, bool)> = sqlx::query_as(
         "SELECT l.id, l.name, l.color, l.wip_limit,
                 COALESCE((SELECT array_agg(s.name ORDER BY s.position, s.name) FROM list_statuses ls JOIN board_statuses s ON s.id = ls.status_id
-                          WHERE ls.list_id = l.id), '{}')
+                          WHERE ls.list_id = l.id), '{}'),
+                l.is_bin
          FROM lists l
          WHERE l.board_id = $1 AND l.archived_at IS NULL ORDER BY l.position COLLATE \"C\"",
     )
@@ -316,7 +332,7 @@ pub async fn from_board(State(state): State<AppState>, CurrentUser(u): CurrentUs
         }
     }
     let data = sanitize(Data {
-        lists: lists.into_iter().map(|(_, name, color, wip_limit, statuses)| TList { name, color, wip_limit, statuses, status: None }).collect(),
+        lists: lists.into_iter().map(|(_, name, color, wip_limit, statuses, bin)| TList { name, color, wip_limit, statuses, status: None, bin }).collect(),
         statuses: statuses.into_iter().map(|(name, color, done)| TNamed { name, color, done }).collect(),
         labels: labels.into_iter().map(|(name, color)| TNamed { name, color, done: false }).collect(),
         card_templates: tpls
@@ -324,6 +340,7 @@ pub async fn from_board(State(state): State<AppState>, CurrentUser(u): CurrentUs
             .map(|(name, title, description, priority, status, labels, due_in_days)| TCardTemplate { name, title, description, priority, status, labels, due_in_days })
             .collect(),
         cards,
+        bin: Some(BinSetting { action: bin_action, days: bin_days }),
     })?;
     let name = r.name.map(|n| trim_to(&n, 100)).filter(|n| !n.is_empty()).unwrap_or(bname);
     insert(&state, &u, &name, r.description.as_deref().unwrap_or(&bdesc), Some(&bcolor), data).await
@@ -340,8 +357,17 @@ pub async fn apply(
 ) -> AppResult<()> {
     for (i, l) in d.lists.iter().enumerate() {
         if let Some(id) = list_ids.get(i) {
-            sqlx::query("UPDATE lists SET color = $2, wip_limit = $3 WHERE id = $1").bind(id).bind(&l.color).bind(l.wip_limit).execute(&mut **tx).await?;
+            sqlx::query("UPDATE lists SET color = $2, wip_limit = $3, is_bin = $4, bin_since = CASE WHEN $4 THEN now() END WHERE id = $1")
+                .bind(id)
+                .bind(&l.color)
+                .bind(l.wip_limit)
+                .bind(l.bin)
+                .execute(&mut **tx)
+                .await?;
         }
+    }
+    if let Some(b) = &d.bin {
+        sqlx::query("UPDATE boards SET bin_action = $2, bin_days = $3 WHERE id = $1").bind(board_id).bind(&b.action).bind(b.days).execute(&mut **tx).await?;
     }
     // statuses: the template's replace the defaults (if it has any)
     let mut statuses: Vec<(String, Uuid)> = Vec::new();

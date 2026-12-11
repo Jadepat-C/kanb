@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, ShieldCheck, Copy, Download, Globe, RefreshCw, Columns3, LayoutTemplate, MessageSquare, Paperclip, Pencil, Plus, Search, Settings2, SquareStack, Timer, Trash2, Users } from 'lucide-react'
+import { Archive, ArchiveRestore, Trash, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, ShieldCheck, Copy, Download, Globe, RefreshCw, Columns3, LayoutTemplate, MessageSquare, Paperclip, Pencil, Plus, Search, Settings2, SquareStack, Timer, Trash2, Users } from 'lucide-react'
 import { Stars } from './CardTile'
 import { boardScope, ContactPointList } from './ContactPoints'
 import { SaveBoardTemplate } from './SaveBoardTemplate'
 import { RecurringCards } from './Recurring'
 import { LiveEditor } from './editor/LiveEditor'
 import { ConfirmDialog } from './ConfirmDialog'
+import { CardModal } from './CardModal'
 import { ask, askText } from './dialogs'
 import { fmtRelative } from '../lib/prefs'
 import { avatarUrl, label } from '../lib/user'
@@ -48,7 +49,10 @@ export function BoardSettings({
         {/* phones: the tabs wrap onto a few lines so every one stays visible */}
         <nav className="flex flex-wrap gap-1 border-b border-line p-2 sm:w-48 sm:flex-col sm:flex-nowrap sm:border-b-0 sm:border-r">
           {(['general', 'members', 'roles', 'statuses', 'labels', 'templates', 'notifications', 'share', 'archive'] as Tab[])
-            .filter((k) => (k !== 'notifications' || b.can('notifications.manage')) && (k !== 'share' || b.can('board.manage')))
+            .filter(
+              (k) =>
+                (k !== 'notifications' || b.can('notifications.manage')) && (k !== 'share' || b.can('board.manage')) && (k !== 'archive' || b.can('archive.view')),
+            )
             .map((k) => (
             <button
               key={k}
@@ -71,7 +75,7 @@ export function BoardSettings({
           {tab === 'templates' && <Templates b={b} boardId={boardId} />}
           {tab === 'notifications' && b.can('notifications.manage') && <BoardChannels boardId={boardId} />}
           {tab === 'share' && b.can('board.manage') && <ShareLink boardId={boardId} />}
-          {tab === 'archive' && <ArchivedCards b={b} boardId={boardId} />}
+          {tab === 'archive' && b.can('archive.view') && <ArchivedCards b={b} boardId={boardId} />}
         </div>
       </div>
     </Dialog>
@@ -131,6 +135,7 @@ function General({ b, boardId, onClose, onGone }: { b: BoardHelpers; boardId: st
         </Button>
       )}
       <AutoAssignSetting b={b} boardId={boardId} can={can} />
+      <BinSetting b={b} boardId={boardId} />
       <div className="space-y-2 border-t border-line pt-4">
         <div className="text-sm font-medium">{t('export.title')}</div>
         <div className="flex flex-wrap gap-2">
@@ -193,6 +198,89 @@ function General({ b, boardId, onClose, onGone }: { b: BoardHelpers; boardId: st
           onClose={() => setConfirm(null)}
         />
       )}
+    </div>
+  )
+}
+
+const BIN_DAYS = [1, 3, 7, 14, 30, 60, 90, 180, 365]
+
+/** Board setting: what bin columns do with cards left in them, and after how long. Saved as soon as it changes. */
+function BinSetting({ b, boardId }: { b: BoardHelpers; boardId: string }) {
+  const { t } = useTranslation()
+  const refresh = useRefresh(boardId)
+  const board = b.data!.board
+  const bins = b.data!.lists.filter((l) => l.is_bin)
+  // the job acts on every card that lands in a bin: changing it needs that right on every card
+  const can = b.can('board.manage') && b.canAll(board.bin_action === 'delete' ? 'cards.delete' : 'cards.archive')
+  // marking a column needs column editing too
+  const canMark = can && b.can('lists.edit')
+  const mark = (l: List) =>
+    api
+      .patch(`/lists/${l.id}`, { is_bin: !l.is_bin })
+      .then(() => (refresh(), toast(t(l.is_bin ? 'bin.notBin' : 'bin.madeBin', { name: l.name }))), toastError)
+  const save = (p: { bin_action?: string; bin_days?: number }) =>
+    api.patch(`/boards/${boardId}`, p).then(() => (refresh(), toast(t('common.saved'))), toastError)
+  const days = BIN_DAYS.includes(board.bin_days) ? BIN_DAYS : [...BIN_DAYS, board.bin_days].sort((x, y) => x - y)
+  return (
+    <div className="space-y-3 border-t border-line pt-4" data-testid="bin-setting">
+      <div>
+        <div className="flex items-center gap-1.5 text-sm font-medium">
+          <Trash size={14} /> {t('bin.title')}
+        </div>
+        <p className="text-xs text-muted">{t('bin.hint')}</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={t('bin.action')}>
+          <select
+            aria-label={t('bin.action')}
+            value={board.bin_action}
+            disabled={!can}
+            onChange={(e) => save({ bin_action: e.target.value })}
+            className="h-9 w-full rounded-md border border-line bg-surface px-2 text-sm disabled:opacity-60"
+          >
+            <option value="archive">{t('bin.archive')}</option>
+            {(board.bin_action === 'delete' || b.canAll('cards.delete')) && <option value="delete">{t('bin.delete')}</option>}
+          </select>
+        </Field>
+        <Field label={t('bin.after')}>
+          <select
+            aria-label={t('bin.after')}
+            value={board.bin_days}
+            disabled={!can}
+            onChange={(e) => save({ bin_days: Number(e.target.value) })}
+            className="h-9 w-full rounded-md border border-line bg-surface px-2 text-sm disabled:opacity-60"
+          >
+            {days.map((d) => (
+              <option key={d} value={d}>
+                {t('bin.days', { count: d })}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      {board.bin_action === 'delete' && <p className="text-xs text-red-600 dark:text-red-400">{t('bin.deleteWarn')}</p>}
+      <p className="text-xs text-muted">{t('bin.activity')} {t('bin.clock')}</p>
+      <div>
+        <div className="mb-1 text-xs text-muted">{t('bin.which')}</div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('bin.which')}>
+          {b.data!.lists.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              aria-pressed={l.is_bin}
+              disabled={!canMark}
+              onClick={() => mark(l)}
+              className={clsx(
+                'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs disabled:cursor-default disabled:opacity-60',
+                l.is_bin ? 'border-accent bg-accent/10 font-medium text-accent' : 'border-line text-muted hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer',
+              )}
+            >
+              {l.is_bin ? <Trash size={12} /> : <span className="h-3 w-3 rounded-full border border-current" />} {l.name}
+            </button>
+          ))}
+        </div>
+        {!bins.length && <p className="mt-1 text-xs text-muted">{t('bin.none')}</p>}
+      </div>
     </div>
   )
 }
@@ -821,6 +909,8 @@ interface ArchivedCard {
   list_name: string
   archived_at: string
   archived_by: string | null
+  /** archived by a bin column */
+  auto: boolean
   owner_id: string | null
 }
 
@@ -829,6 +919,7 @@ function ArchivedCards({ b, boardId }: { b: BoardHelpers; boardId: string }) {
   const qc = useQueryClient()
   const [q, setQ] = useState('')
   const [purging, setPurging] = useState<ArchivedCard | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
   const list = useQuery({ queryKey: ['archived-cards', boardId], queryFn: () => api.get<ArchivedCard[]>(`/boards/${boardId}/archived-cards`) })
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['archived-cards', boardId] })
@@ -850,15 +941,15 @@ function ArchivedCards({ b, boardId }: { b: BoardHelpers; boardId: string }) {
       <div className="divide-y divide-[var(--border)] rounded-lg border border-line">
         {items.map((c) => (
           <div key={c.id} className="flex items-center gap-3 px-3 py-2">
-            <div className="min-w-0 flex-1">
+            <button className="min-w-0 flex-1 cursor-pointer rounded text-left hover:text-accent" onClick={() => setOpened(c.id)} title={t('archive.open')}>
               <div className="truncate text-sm">
                 <span className="text-muted">#{c.number}</span> {c.title}
               </div>
               <div className="text-xs text-muted">
                 {c.list_name} · {t('archive.archivedAgo', { when: fmtRelative(c.archived_at) })}
-                {c.archived_by && ` · ${c.archived_by}`}
+                {c.auto ? ` · ${t('archive.byBin')}` : c.archived_by && ` · ${c.archived_by}`}
               </div>
-            </div>
+            </button>
             {b.canCard('cards.archive', c) && (
               <Button size="sm" onClick={() => restore.mutate(c.id)}>
                 <ArchiveRestore size={13} /> {t('archive.restore')}
@@ -872,6 +963,15 @@ function ArchivedCards({ b, boardId }: { b: BoardHelpers; boardId: string }) {
           </div>
         ))}
       </div>
+      {opened && (
+        <CardModal
+          cardId={opened}
+          b={b}
+          archived
+          onRestore={b.canCard('cards.archive', items.find((c) => c.id === opened)) ? () => restore.mutate(opened, { onSuccess: () => setOpened(null) }) : undefined}
+          onClose={() => setOpened(null)}
+        />
+      )}
       {purging && (
         <ConfirmDialog
           title={t('archive.deleteForever')}

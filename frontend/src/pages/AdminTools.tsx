@@ -123,7 +123,7 @@ function describe(t: TFunction, e: AuditEntry, names: Map<string, string>) {
   const who = e.actor_name ?? t('audit.someone')
   const target = e.target_name ?? t('audit.unknown')
   const d = e.data
-  const base = t(`audit.kinds.${e.kind}`, { who, target, defaultValue: e.kind })
+  const base = t(`audit.kinds.${e.kind}`, { who, target, count: Number(d.cards ?? 0), defaultValue: e.kind })
   const extra: string[] = []
   if (e.kind === 'sign_in') {
     if (d.method && d.method !== 'password') extra.push(t(`audit.method.${d.method}`))

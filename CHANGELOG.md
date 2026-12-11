@@ -15,6 +15,16 @@ need configuration changes or break your data, and the image tag `:1` follows th
   assignees (or its owner when nobody is assigned), in the app, by email, in the browser and to personal chat
   channels, and not for finished cards. Turn them on or off in Profile → Notifications ("My cards starting soon").
   Everyone who gets "due soon" reminders gets these too (migration `0040_start_reminders.sql`).
+- **Bin columns.** In Board settings → General, pick which columns are bins: cards left in one with no activity are
+  archived, or deleted permanently, automatically. Choose which and after how long there too (1 day to a year,
+  30 days by default). Activity is any change to the card: moving or editing it, comments, time logged or files. The
+  time starts when a column becomes a bin, so its old cards aren't cleared at once, and switching to delete or
+  shortening the time restarts it too. A bin column shows a bin icon saying what it does. Setting bins up needs the
+  right to archive (or delete) every card. Automatic clean-ups send no notifications or channel posts, show as
+  "A bin column" in the card's history and the archive, and are listed in Admin → Activity, one line per board.
+- **Read archived cards.** Click a card in Board settings → Archive to open it read-only, with its history, timesheet
+  and files, and restore it from there. A new permission, **View the archive**, decides who may see the archive and
+  open archived cards; every existing role keeps it (migration `0041_bin_columns.sql`).
 
 ## 0.5.3 (2026-12-10)
 
