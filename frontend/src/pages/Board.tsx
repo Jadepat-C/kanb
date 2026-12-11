@@ -14,7 +14,7 @@ import { useDragSensors } from '../lib/dnd'
 import { arrayMove, horizontalListSortingStrategy, SortableContext, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { CalendarDays, ChartColumn, ChartGantt, Check, Columns3, Rows3, Filter, Plus, Search, Settings, SlidersHorizontal, Tag, User, Wifi, WifiOff, X } from 'lucide-react'
+import { CalendarDays, ChartColumn, ChartGantt, Check, ChevronDown, Columns3, Rows3, Plus, Search, Settings, SlidersHorizontal, User, Wifi, WifiOff, X } from 'lucide-react'
 import { Analytics } from '../components/Analytics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
@@ -154,6 +154,16 @@ export function BoardPage() {
   const [due, setDue] = useState<DueFilter>('any')
   const extraFilters = statusFilter.length + (minPriority !== 0 ? 1 : 0) + (due !== 'any' ? 1 : 0)
   const filtering = !!text.trim() || mine || labelFilter.length > 0 || extraFilters > 0
+  // everything in the Filters popover (the search box shows itself)
+  const filterCount = extraFilters + (mine ? 1 : 0) + labelFilter.length
+  const clearFilters = () => {
+    setText('')
+    setMine(false)
+    setLabelFilter([])
+    setStatusFilter([])
+    setMinPriority(0)
+    setDue('any')
+  }
 
   const data = b.data
   const cardsById = useMemo(() => new Map((data?.cards ?? []).map((c) => [c.id, c])), [data])
@@ -367,53 +377,49 @@ export function BoardPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface/60 px-4 py-2">
-        <span className="h-3 w-3 rounded-sm" style={{ background: data.board.color }} />
-        <h1 className="mr-2 truncate text-lg font-semibold">{data.board.name}</h1>
+      {/* one line on wider screens: the title gives way (truncates) before anything wraps */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface/60 px-4 py-2 md:flex-nowrap">
+        {/* the colour stays beside the title; on phones the pair takes a line of its own */}
+        <div className="flex min-w-0 items-center gap-2 max-md:w-full">
+          <span className="h-3 w-3 shrink-0 rounded-sm" style={{ background: data.board.color }} />
+          <h1 className="mr-2 min-w-0 truncate text-lg font-semibold" title={data.board.name}>{data.board.name}</h1>
+        </div>
         {data.statuses.some((s) => s.is_done) && data.cards.length > 0 && <Progress done={data.cards.filter((c) => c.done).length} total={data.cards.length} />}
         {/* the filters narrow the board, calendar and Gantt; Analytics always covers the whole board */}
         {view !== 'analytics' && (
           <>
-        <div className="relative w-full max-w-[220px]">
+        <div className="relative w-full max-w-[220px] md:w-52 md:min-w-[120px] md:shrink">
           <Search size={14} className="absolute left-2.5 top-2.5 text-muted" />
           <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('search.filterCards')} className="h-8 pl-8" />
         </div>
-        <Button variant={mine ? 'primary' : 'outline'} size="sm" onClick={() => setMine(!mine)}>
-          <User size={14} /> {t('board.onlyMine')}
-        </Button>
-        {data.labels.length > 0 && (
-          <Menu>
-            <MenuTrigger asChild>
-              <Button variant={labelFilter.length ? 'primary' : 'outline'} size="sm">
-                <Tag size={14} /> {t('board.labels')}
-                {labelFilter.length > 0 && ` (${labelFilter.length})`}
-              </Button>
-            </MenuTrigger>
-            <MenuContent align="start">
-              {data.labels.map((l) => (
-                <MenuItem
-                  key={l.id}
-                  onSelect={() =>
-                    setLabelFilter((f) => (f.includes(l.id) ? f.filter((x) => x !== l.id) : [...f, l.id]))
-                  }
-                >
-                  <span className="h-3 w-3 rounded-sm" style={{ background: l.color }} />
-                  {l.name}
-                  {labelFilter.includes(l.id) && <Check size={14} className="ml-auto" />}
-                </MenuItem>
-              ))}
-            </MenuContent>
-          </Menu>
-        )}
         <Popover
           trigger={
-            <Button variant={extraFilters ? 'primary' : 'outline'} size="sm">
+            <Button variant={filterCount ? 'primary' : 'outline'} size="sm" className="shrink-0">
               <SlidersHorizontal size={14} /> {t('filter.title')}
-              {extraFilters > 0 && ` (${extraFilters})`}
+              {filterCount > 0 && ` (${filterCount})`}
             </Button>
           }
         >
-          <div className="space-y-3">
+          <div className="space-y-3" data-testid="board-filters">
+            <FilterGroup title={t('filter.whose')}>
+              <Chip active={mine} onClick={() => setMine(!mine)}>
+                <User size={12} /> {t('board.onlyMine')}
+              </Chip>
+            </FilterGroup>
+            {data.labels.length > 0 && (
+              <FilterGroup title={t('board.labels')}>
+                {data.labels.map((l) => (
+                  <Chip
+                    key={l.id}
+                    active={labelFilter.includes(l.id)}
+                    onClick={() => setLabelFilter((f) => (f.includes(l.id) ? f.filter((x) => x !== l.id) : [...f, l.id]))}
+                  >
+                    <span className="h-2.5 w-2.5 rounded-sm" style={{ background: l.color }} />
+                    {l.name}
+                  </Chip>
+                ))}
+              </FilterGroup>
+            )}
             <FilterGroup title={t('filter.status')}>
               {[...data.statuses, { id: '', name: t('filter.noStatus'), color: '#d4d4d8' }].map((st) => (
                 <Chip
@@ -443,12 +449,19 @@ export function BoardPage() {
                 </Chip>
               ))}
             </FilterGroup>
+            {filtering && (
+              <div className="border-t border-line pt-2">
+                <Button variant="ghost" size="sm" onClick={clearFilters}>
+                  <X size={14} /> {t('board.clearFilters')}
+                </Button>
+              </div>
+            )}
           </div>
         </Popover>
         {view === 'board' && (
           <Menu>
             <MenuTrigger asChild>
-              <Button variant={lanes.by ? 'primary' : 'outline'} size="sm">
+              <Button variant={lanes.by ? 'primary' : 'outline'} size="sm" className="shrink-0">
                 <Rows3 size={14} /> {lanes.by ? t(`lanes.by_${lanes.by}`) : t('lanes.title')}
               </Button>
             </MenuTrigger>
@@ -476,44 +489,37 @@ export function BoardPage() {
           </Menu>
         )}
         {filtering && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setText('')
-              setMine(false)
-              setLabelFilter([])
-              setStatusFilter([])
-              setMinPriority(0)
-              setDue('any')
-            }}
-          >
-            <X size={14} /> {t('board.clearFilters')}
+          <Button variant="ghost" size="sm" className="shrink-0 px-1.5" onClick={clearFilters} aria-label={t('board.clearFilters')} title={t('board.clearFilters')}>
+            <X size={14} />
           </Button>
         )}
           </>
         )}
-        <div className="ml-auto flex items-center gap-2">
-          <div className="flex rounded-md border border-line p-0.5">
-            {(['board', 'calendar', 'gantt', 'analytics'] as const).filter((v) => v !== 'analytics' || b.can('analytics.view')).map((v) => (
-              <button
-                key={v}
-                onClick={() => {
-                  if (v === 'board') sp.delete('view')
-                  else sp.set('view', v)
-                  setSp(sp)
-                }}
-                className={clsx(
-                  'flex items-center gap-1 rounded px-2 py-0.5 text-xs cursor-pointer',
-                  view === v ? 'bg-accent text-white' : 'text-muted hover:bg-black/5 dark:hover:bg-white/10',
-                )}
-              >
-                {v === 'board' ? <Columns3 size={13} /> : v === 'calendar' ? <CalendarDays size={13} /> : v === 'gantt' ? <ChartGantt size={13} /> : <ChartColumn size={13} />}
-                <span className="hidden sm:inline">{t(`calendar.${v}`)}</span>
-              </button>
-            ))}
-          </div>
-          {filtering && <Filter size={14} className="text-accent" />}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <Menu>
+            <MenuTrigger asChild>
+              <Button variant="outline" size="sm" className="shrink-0" aria-label={t('board.view', { name: t(`calendar.${view}`) })}>
+                {VIEW_ICON[view]}
+                <span className="hidden sm:inline">{t(`calendar.${view}`)}</span>
+                <ChevronDown size={13} className="text-muted" />
+              </Button>
+            </MenuTrigger>
+            <MenuContent align="end">
+              {VIEWS.filter((v) => v !== 'analytics' || b.can('analytics.view')).map((v) => (
+                <MenuItem
+                  key={v}
+                  onSelect={() => {
+                    if (v === 'board') sp.delete('view')
+                    else sp.set('view', v)
+                    setSp(sp)
+                  }}
+                >
+                  {VIEW_ICON[v]} {t(`calendar.${v}`)}
+                  {view === v && <Check size={14} className="ml-auto" />}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
           <PresenceStack viewers={others} cards={cardsById} />
           <span title={online ? t('board.live') : t('board.offline')} className={online ? 'text-green-600' : 'text-muted'}>
             {online ? <Wifi size={15} /> : <WifiOff size={15} />}
@@ -756,6 +762,14 @@ function matchDue(dueAt: string | null, f: DueFilter, done = false) {
   const endToday = new Date(startToday.getTime() + 86400000)
   if (f === 'today') return d >= startToday && d < endToday
   return d >= startToday && d < new Date(startToday.getTime() + 8 * 86400000) // week: today + next 7 days
+}
+
+const VIEWS = ['board', 'calendar', 'gantt', 'analytics'] as const
+const VIEW_ICON: Record<(typeof VIEWS)[number], React.ReactNode> = {
+  board: <Columns3 size={14} />,
+  calendar: <CalendarDays size={14} />,
+  gantt: <ChartGantt size={14} />,
+  analytics: <ChartColumn size={14} />,
 }
 
 function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {

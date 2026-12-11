@@ -49,7 +49,7 @@ const en = {
     doneOf: '{{done}} / {{total}} done', progress: '{{done}} of {{total}} cards done ({{pct}}%)',
     addList: 'Add column', listName: 'Column name', addCard: 'Add card', newCard: 'New card', cardTitle: 'Card title…', fold: 'Fold', unfold: 'Unfold',
     wipLimit: 'WIP limit', wipPrompt: 'Max cards in this column (empty = no limit)', deleteList: 'Delete column',
-    settings: 'Board settings', onlyMine: 'Assigned to me', labels: 'Labels', filters: 'Filters', clearFilters: 'Clear filters',
+    settings: 'Board settings', onlyMine: 'Assigned to me', labels: 'Labels', filters: 'Filters', clearFilters: 'Clear filters', view: 'View: {{name}}',
     readOnly: 'Read only', overdue: 'Overdue', live: 'Live updates on', offline: 'Reconnecting…',
   },
   card: {
@@ -137,7 +137,7 @@ const en = {
     placeholder: 'Write in Markdown… paste images, type - [ ] for a checklist',
   },
   filter: {
-    title: 'Filters', status: 'Status', priority: 'Priority', due: 'Due date', any: 'Any', noStatus: 'No status',
+    title: 'Filters', whose: 'Whose cards', status: 'Status', priority: 'Priority', due: 'Due date', any: 'Any', noStatus: 'No status',
     minStars_one: '{{count}}+ star', minStars_other: '{{count}}+ stars', noPriority: 'No stars',
     overdue: 'Overdue', today: 'Due today', week: 'Due within 7 days', none: 'No due date', has: 'Has a due date', owner: 'Owner',
     allOwners: 'All owners', ownedBy: 'Owner',
@@ -754,7 +754,7 @@ const th: Dict = {
     doneOf: 'เสร็จ {{done}} / {{total}}', progress: 'เสร็จแล้ว {{done}} จาก {{total}} การ์ด ({{pct}}%)',
     addList: 'เพิ่มคอลัมน์', listName: 'ชื่อคอลัมน์', addCard: 'เพิ่มการ์ด', newCard: 'การ์ดใหม่', cardTitle: 'ชื่อการ์ด…', fold: 'ย่อ', unfold: 'ขยาย',
     wipLimit: 'จำกัดจำนวนงาน', wipPrompt: 'จำนวนการ์ดสูงสุดในคอลัมน์นี้ (เว้นว่าง = ไม่จำกัด)', deleteList: 'ลบคอลัมน์',
-    settings: 'ตั้งค่าบอร์ด', onlyMine: 'งานของฉัน', labels: 'ป้ายกำกับ', filters: 'ตัวกรอง', clearFilters: 'ล้างตัวกรอง',
+    settings: 'ตั้งค่าบอร์ด', onlyMine: 'งานของฉัน', labels: 'ป้ายกำกับ', filters: 'ตัวกรอง', clearFilters: 'ล้างตัวกรอง', view: 'มุมมอง: {{name}}',
     readOnly: 'อ่านอย่างเดียว', overdue: 'เลยกำหนด', live: 'อัปเดตแบบเรียลไทม์', offline: 'กำลังเชื่อมต่อใหม่…',
   },
   card: {
@@ -841,7 +841,7 @@ const th: Dict = {
     placeholder: 'เขียนด้วย Markdown… วางรูปได้ พิมพ์ - [ ] เพื่อสร้างเช็กลิสต์',
   },
   filter: {
-    title: 'ตัวกรอง', status: 'สถานะ', priority: 'ความสำคัญ', due: 'กำหนดส่ง', any: 'ทั้งหมด', noStatus: 'ไม่มีสถานะ',
+    title: 'ตัวกรอง', whose: 'การ์ดของใคร', status: 'สถานะ', priority: 'ความสำคัญ', due: 'กำหนดส่ง', any: 'ทั้งหมด', noStatus: 'ไม่มีสถานะ',
     minStars_one: '{{count}} ดาวขึ้นไป', minStars_other: '{{count}} ดาวขึ้นไป', noPriority: 'ไม่มีดาว',
     overdue: 'เลยกำหนด', today: 'ครบกำหนดวันนี้', week: 'ครบกำหนดใน 7 วัน', none: 'ไม่มีกำหนดส่ง', has: 'มีกำหนดส่ง', owner: 'เจ้าของ',
     allOwners: 'เจ้าของทั้งหมด', ownedBy: 'เจ้าของ',
