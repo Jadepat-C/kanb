@@ -7,7 +7,7 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
-## Unreleased
+## 0.5.5 (2026-12-11)
 
 ### New
 - **Department page.** A new "Department" link in the top bar opens a page for managing a department: its members,
