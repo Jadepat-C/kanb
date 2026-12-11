@@ -7,6 +7,15 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
+## Unreleased
+
+### New
+- **"Starts soon" reminders**, like "due soon" but before a card's start date: by default 1 day before, or choose
+  15 minutes to a week, or no reminder, under the card's start date ("Start reminder"). They go to the card's
+  assignees (or its owner when nobody is assigned), in the app, by email, in the browser and to personal chat
+  channels, and not for finished cards. Turn them on or off in Profile → Notifications ("My cards starting soon").
+  Everyone who gets "due soon" reminders gets these too (migration `0040_start_reminders.sql`).
+
 ## 0.5.3 (2026-12-10)
 
 ### New

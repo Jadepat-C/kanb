@@ -949,6 +949,16 @@ function Sidebar({
         </div>
       </Prop>
 
+      {card.start_at && (
+        <ReminderSelect
+          label={t('card.startRemind')}
+          hint={t('card.startRemindHint')}
+          value={card.start_remind_minutes}
+          disabled={!canDue}
+          onChange={(m) => patch({ start_remind_minutes: m })}
+        />
+      )}
+
       <Prop label={t('card.due')}>
         <div className="flex gap-1">
           <div className="min-w-0 flex-1">
@@ -963,22 +973,13 @@ function Sidebar({
       </Prop>
 
       {card.due_at && (
-        <Prop label={t('card.remind')}>
-          <select
-            value={card.remind_minutes ?? 1440}
-            disabled={!canDue}
-            title={t('card.remindHint')}
-            aria-label={t('card.remind')}
-            onChange={(e) => patch({ remind_minutes: Number(e.target.value) === 1440 ? null : Number(e.target.value) })}
-            className="h-9 w-full rounded-md border border-line bg-surface px-2 text-sm disabled:opacity-60"
-          >
-            {[...REMIND, ...(card.remind_minutes != null && !REMIND.includes(card.remind_minutes) ? [card.remind_minutes] : [])].map((m) => (
-              <option key={m} value={m}>
-                {REMIND.includes(m) ? t(`card.remindOpt.${m}`) : t('card.remindCustom', { n: m })}
-              </option>
-            ))}
-          </select>
-        </Prop>
+        <ReminderSelect
+          label={t('card.remind')}
+          hint={t('card.remindHint')}
+          value={card.remind_minutes}
+          disabled={!canDue}
+          onChange={(m) => patch({ remind_minutes: m })}
+        />
       )}
 
       <CalendarPickButton cardId={cardId} />
@@ -1067,6 +1068,29 @@ function CardInfo({ cardId, card, b, patch, onGone }: { cardId: string; card: Ca
         />
       )}
     </div>
+  )
+}
+
+/** How long before a date its reminder goes out: null = the default (1 day), 0 = none, or a custom number of minutes. */
+function ReminderSelect({ label, hint, value, disabled, onChange }: { label: string; hint: string; value: number | null; disabled: boolean; onChange: (m: number | null) => void }) {
+  const { t } = useTranslation()
+  return (
+    <Prop label={label}>
+      <select
+        value={value ?? 1440}
+        disabled={disabled}
+        title={hint}
+        aria-label={label}
+        onChange={(e) => onChange(Number(e.target.value) === 1440 ? null : Number(e.target.value))}
+        className="h-9 w-full rounded-md border border-line bg-surface px-2 text-sm disabled:opacity-60"
+      >
+        {[...REMIND, ...(value != null && !REMIND.includes(value) ? [value] : [])].map((m) => (
+          <option key={m} value={m}>
+            {REMIND.includes(m) ? t(`card.remindOpt.${m}`) : t('card.remindCustom', { n: m })}
+          </option>
+        ))}
+      </select>
+    </Prop>
   )
 }
 

@@ -322,6 +322,7 @@ CASES = [
     Case("PATCH", "/cards/{card}", "editor", {"due_at": "2030-01-16T09:00:00Z"}, note="dates"),
     Case("PATCH", "/cards/{card}", "editor", {"status_id": "{status}"}, note="status"),
     Case("PATCH", "/cards/{card}", "editor", {"remind_minutes": 60}, note="due reminder"),
+    Case("PATCH", "/cards/{card}", "editor", {"start_remind_minutes": 60}, note="start reminder"),
     Case("POST", "/cards/{card}/move", "editor", {"list_id": "{list}", "index": 0}),
     Case("POST", "/cards/{card}/duplicate", "editor"),
     Case("DELETE", "/cards/{card}", "editor", fresh="card", note="archive card"),
@@ -711,6 +712,14 @@ def notification_choices(w: World, f: dict):
         expect("clear all empties the list", left["items"] == [] and left["unread"] == 0)
     o.ok("PUT", f"/cards/{f['card2']}/assignees", {"ids": []})
     expect("a reminder outside the list is refused", o.call("PATCH", f"/cards/{f['card']}", {"remind_minutes": 99999})[0] == 400)
+    expect("a start reminder outside the list is refused", o.call("PATCH", f"/cards/{f['card']}", {"start_remind_minutes": -1})[0] == 400)
+    o.ok("PATCH", f"/cards/{f['card']}", {"start_remind_minutes": 0})
+    sr = next(k for k in o.ok("GET", f"/boards/{f['board']}")["cards"] if k["id"] == f["card"])
+    expect("the start reminder is saved and shown on the card", sr.get("start_remind_minutes") == 0)
+    o.ok("PATCH", f"/cards/{f['card']}", {"start_remind_minutes": None})
+    before = o.ok("GET", "/me")["notify_events"]
+    expect("\"starts soon\" can be chosen in notification settings", "starts_soon" in o.ok("PATCH", "/me", {"notify_events": ["due_soon", "starts_soon"]})["notify_events"])
+    o.ok("PATCH", "/me", {"notify_events": before})
 
     # watching a card: notified like its assignees, only while on the board
     c = w.people["commenter"]

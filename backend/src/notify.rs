@@ -15,11 +15,11 @@ use uuid::Uuid;
 use crate::{AppState, auth::CurrentUser, error::AppResult};
 
 /// Everything a person can choose to be notified about (Profile → Notifications), in display order.
-/// The first five are on for everyone by default; the card-activity ones start off.
-pub const KINDS: [&str; 11] =
-    ["assigned", "mentioned", "commented", "due_soon", "overdue", "card_created", "card_moved", "status", "card_updated", "attachments", "archived"];
+/// The first six are on for everyone by default; the card-activity ones start off.
+pub const KINDS: [&str; 12] =
+    ["assigned", "mentioned", "commented", "due_soon", "starts_soon", "overdue", "card_created", "card_moved", "status", "card_updated", "attachments", "archived"];
 
-/// Due-soon reminder of a card when it doesn't set one: 1 day before.
+/// Due-soon (and starts-soon) reminder of a card when it doesn't set one: 1 day before.
 pub const DEFAULT_REMIND_MINUTES: i32 = 1440;
 
 /// Usernames written as @name (letters, digits, . _ -), lowercased.
@@ -185,6 +185,13 @@ async fn render(state: &AppState, id: i64) -> Result<Option<Message>, String> {
         .and_then(|v| v.parse::<DateTime<Utc>>().ok())
         .map(|d| crate::board_contacts::fmt_date(th, d))
         .unwrap_or_default();
+    let start = r
+        .data
+        .get("start_at")
+        .and_then(|v| v.as_str())
+        .and_then(|v| v.parse::<DateTime<Utc>>().ok())
+        .map(|d| crate::board_contacts::fmt_date(th, d))
+        .unwrap_or_default();
     let to = r.data.get("to").and_then(|v| v.as_str()).unwrap_or("").to_string();
     let restored = r.data.get("restored").and_then(|v| v.as_bool()).unwrap_or(false);
     let board_name = r.board_name.clone().unwrap_or_else(|| "Kanb".into());
@@ -204,6 +211,8 @@ async fn render(state: &AppState, id: i64) -> Result<Option<Message>, String> {
         ("commented", true) => (format!("{actor} แสดงความคิดเห็นใน {card}"), format!("{actor} แสดงความคิดเห็นใน {card} (บอร์ด {})", board_name)),
         ("due_soon", false) => (format!("Due soon: {card}"), format!("{card} on {} is due {due}.", board_name)),
         ("due_soon", true) => (format!("ใกล้ครบกำหนด: {card}"), format!("{card} (บอร์ด {}) จะครบกำหนด {due}", board_name)),
+        ("starts_soon", false) => (format!("Starts soon: {card}"), format!("{card} on {} starts {start}.", board_name)),
+        ("starts_soon", true) => (format!("ใกล้ถึงวันเริ่ม: {card}"), format!("{card} (บอร์ด {}) จะเริ่ม {start}", board_name)),
         ("overdue", false) => (format!("Overdue: {card}"), format!("{card} on {} is past its due date.", board_name)),
         ("overdue", true) => (format!("เลยกำหนด: {card}"), format!("{card} (บอร์ด {}) เลยกำหนดส่งแล้ว", board_name)),
         ("card_created", false) => (format!("{actor} created {card}"), format!("{actor} created {card} on {}.", board_name)),
@@ -500,11 +509,21 @@ pub fn due_soon_sql() -> String {
     )
 }
 
+/// Cards whose "starts soon" reminder is due: within the card's start reminder time (default 1 day) of the start
+/// date. Same rules as [`due_soon_sql`]; use with the cards table aliased as `c`.
+pub fn starts_soon_sql() -> String {
+    format!(
+        "c.start_at > now() AND COALESCE(c.start_remind_minutes, {d}) > 0 AND c.start_at <= now() + make_interval(mins => COALESCE(c.start_remind_minutes, {d}))
+         AND (c.imported_at IS NULL OR c.start_at - make_interval(mins => COALESCE(c.start_remind_minutes, {d})) > c.imported_at)",
+        d = DEFAULT_REMIND_MINUTES
+    )
+}
+
 /// Cards that became overdue in the last 7 days (and, if imported, after they arrived).
 pub const OVERDUE_SQL: &str = "c.due_at <= now() AND c.due_at > now() - interval '7 days' AND (c.imported_at IS NULL OR c.due_at > c.imported_at)";
 
-/// Every 10 minutes: "due soon" (the card's reminder time before the due date) and "overdue" (each sent once per
-/// card, person, due date and reminder time). Overdue reminders only cover the last 7 days, so old forgotten cards
+/// Every 10 minutes: "due soon" (the card's reminder time before the due date), "starts soon" (its start reminder
+/// time before the start date) and "overdue" (each sent once per card, person, date and reminder time). Overdue reminders only cover the last 7 days, so old forgotten cards
 /// don't flood anyone.
 pub fn spawn_due_job(state: AppState) {
     tokio::spawn(async move {
@@ -512,13 +531,24 @@ pub fn spawn_due_job(state: AppState) {
         loop {
             tick.tick().await;
             let soon = due_soon_sql();
-            for (kind, window, data) in [
+            let starts = starts_soon_sql();
+            // the unique index that keeps each reminder to one per card, person, date and reminder time
+            let due_once = "(user_id, card_id, kind, (data->>'due_at'), (COALESCE(data->>'remind', '1440'))) WHERE kind IN ('due_soon', 'overdue')";
+            let start_once = "(user_id, card_id, kind, (data->>'start_at'), (COALESCE(data->>'remind', '1440'))) WHERE kind = 'starts_soon'";
+            for (kind, window, data, once) in [
                 (
                     "due_soon",
                     soon.as_str(),
                     format!("jsonb_build_object('due_at', c.due_at, 'remind', COALESCE(c.remind_minutes, {DEFAULT_REMIND_MINUTES}))"),
+                    due_once,
                 ),
-                ("overdue", OVERDUE_SQL, "jsonb_build_object('due_at', c.due_at)".to_string()),
+                (
+                    "starts_soon",
+                    starts.as_str(),
+                    format!("jsonb_build_object('start_at', c.start_at, 'remind', COALESCE(c.start_remind_minutes, {DEFAULT_REMIND_MINUTES}))"),
+                    start_once,
+                ),
+                ("overdue", OVERDUE_SQL, "jsonb_build_object('due_at', c.due_at)".to_string(), due_once),
             ] {
                 let rows: Result<Vec<(i64, Uuid)>, sqlx::Error> = sqlx::query_as(sqlf!(
                     // the assignees; a card nobody is assigned to reminds whoever created it (still on the board)
@@ -537,8 +567,7 @@ pub fn spawn_due_job(state: AppState) {
                      JOIN users u ON u.id = r.user_id AND u.is_active AND '{kind}' = ANY(u.notify_events)
                      WHERE {window} AND c.archived_at IS NULL AND l.archived_at IS NULL AND b.archived_at IS NULL
                        AND NOT EXISTS (SELECT 1 FROM board_statuses s WHERE s.id = c.status_id AND s.is_done)
-                     ON CONFLICT (user_id, card_id, kind, (data->>'due_at'), (COALESCE(data->>'remind', '1440')))
-                         WHERE kind IN ('due_soon', 'overdue') DO NOTHING
+                     ON CONFLICT {once} DO NOTHING
                      RETURNING id, user_id"
                 ))
                 .fetch_all(&state.db)

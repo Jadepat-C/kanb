@@ -146,6 +146,8 @@ export interface CardSummary {
   due_at: string | null
   /** "due soon" reminder in minutes before the due date (null = 1 day, 0 = none) */
   remind_minutes: number | null
+  /** "starts soon" reminder in minutes before the start date (null = 1 day, 0 = none) */
+  start_remind_minutes: number | null
   /** status counts as done */
   done: boolean
   done_at: string | null
@@ -249,6 +251,7 @@ export interface Card {
   start_at: string | null
   due_at: string | null
   remind_minutes: number | null
+  start_remind_minutes: number | null
   done_at: string | null
   created_by: string | null
   /** owner: starts as the creator, can be handed to another member; "own cards only" roles follow it */

@@ -32,6 +32,8 @@ pub struct CardSummary {
     pub due_at: Option<DateTime<Utc>>,
     /// "due soon" reminder, minutes before the due date (None = 1 day, 0 = none)
     pub remind_minutes: Option<i32>,
+    /// "starts soon" reminder, minutes before the start date (None = 1 day, 0 = none)
+    pub start_remind_minutes: Option<i32>,
     /// status counts as done
     pub done: bool,
     pub done_at: Option<DateTime<Utc>>,
@@ -63,7 +65,7 @@ pub struct CardSummary {
 const DN: &str = crate::auth::DISPLAY_NAME_SQL;
 
 const SUMMARY_SELECT: &str = r#"
-SELECT c.id, c.list_id, c.number, c.title, c.position, c.priority, c.status_id, c.color, c.start_at, c.due_at, c.remind_minutes, c.updated_at, c.description, c.done_at, c.created_by, c.owner_id,
+SELECT c.id, c.list_id, c.number, c.title, c.position, c.priority, c.status_id, c.color, c.start_at, c.due_at, c.remind_minutes, c.start_remind_minutes, c.updated_at, c.description, c.done_at, c.created_by, c.owner_id,
   COALESCE((SELECT is_done FROM board_statuses WHERE id = c.status_id), false) AS done,
   COALESCE((SELECT array_agg(d.depends_on) FROM card_dependencies d JOIN cards x ON x.id = d.depends_on AND x.archived_at IS NULL WHERE d.card_id = c.id), '{}') AS depends_on,
   COALESCE((SELECT array_agg(label_id) FROM card_labels WHERE card_id = c.id), '{}') AS label_ids,
@@ -381,6 +383,7 @@ pub struct Card {
     start_at: Option<DateTime<Utc>>,
     due_at: Option<DateTime<Utc>>,
     remind_minutes: Option<i32>,
+    start_remind_minutes: Option<i32>,
     done_at: Option<DateTime<Utc>>,
     created_by: Option<Uuid>,
     #[sqlx(default)]
@@ -422,7 +425,7 @@ pub async fn get_card(
     let board_id = board_of_card(&state.db, id).await?;
     board_access(&state.db, &u, board_id).await?;
     let card: Card = sqlx::query_as(sqlf!(
-        "SELECT c.id, c.board_id, c.list_id, c.number, c.title, c.description, c.priority, c.status_id, c.color, c.start_at, c.due_at, c.remind_minutes, c.done_at,
+        "SELECT c.id, c.board_id, c.list_id, c.number, c.title, c.description, c.priority, c.status_id, c.color, c.start_at, c.due_at, c.remind_minutes, c.start_remind_minutes, c.done_at,
                 c.created_by, (SELECT {DN} FROM users u WHERE u.id = c.created_by) AS created_by_name, c.owner_id, c.created_at, c.updated_at,
                 COALESCE((SELECT array_agg(label_id) FROM card_labels WHERE card_id = c.id), '{{}}') AS label_ids,
                 COALESCE((SELECT array_agg(user_id) FROM card_assignees WHERE card_id = c.id), '{{}}') AS assignee_ids
@@ -491,6 +494,9 @@ pub struct UpdateCard {
     /// null = the default (1 day before), 0 = no reminder
     #[serde(default, deserialize_with = "double_option")]
     remind_minutes: Option<Option<i32>>,
+    /// "starts soon" reminder: null = the default (1 day before the start date), 0 = no reminder
+    #[serde(default, deserialize_with = "double_option")]
+    start_remind_minutes: Option<Option<i32>>,
     /// time tracking: null = no estimate
     #[serde(default, deserialize_with = "double_option")]
     estimate_minutes: Option<Option<i32>>,
@@ -534,10 +540,10 @@ pub async fn update_card(
     if r.status_id.is_some() {
         access.require_on(perms::CARDS_STATUS, creator)?;
     }
-    if r.due_at.is_some() || r.start_at.is_some() || r.remind_minutes.is_some() {
+    if r.due_at.is_some() || r.start_at.is_some() || r.remind_minutes.is_some() || r.start_remind_minutes.is_some() {
         access.require_on(perms::CARDS_DUE, creator)?;
     }
-    if r.remind_minutes.flatten().is_some_and(|m| !(0..=43200).contains(&m)) {
+    if [r.remind_minutes, r.start_remind_minutes].iter().any(|m| m.flatten().is_some_and(|m| !(0..=43200).contains(&m))) {
         return Err(AppError::BadRequest("invalid_reminder"));
     }
     if r.title.as_deref().is_some_and(|t| t.trim().is_empty()) {
@@ -650,6 +656,7 @@ pub async fn update_card(
             remind_minutes = CASE WHEN $13 THEN $14 ELSE remind_minutes END,
             estimate_minutes = CASE WHEN $15 THEN $16 ELSE estimate_minutes END,
             owner_id = COALESCE($17, owner_id),
+            start_remind_minutes = CASE WHEN $18 THEN $19 ELSE start_remind_minutes END,
             done_at = CASE WHEN NOT $10 THEN done_at
                            WHEN EXISTS (SELECT 1 FROM board_statuses s WHERE s.id = $5 AND s.is_done) THEN COALESCE(done_at, now())
                            ELSE NULL END,
@@ -673,6 +680,8 @@ pub async fn update_card(
     .bind(r.estimate_minutes.is_some())
     .bind(r.estimate_minutes.flatten())
     .bind(r.owner_id)
+    .bind(r.start_remind_minutes.is_some())
+    .bind(r.start_remind_minutes.flatten())
     .execute(&mut *tx)
     .await?;
     if let Some(Some(s)) = r.status_id
@@ -1184,8 +1193,8 @@ pub async fn duplicate_card(
         .await?;
     let new_id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO cards (id, board_id, list_id, number, title, description, position, priority, status_id, color, start_at, due_at, remind_minutes, created_by)
-         SELECT $2, board_id, list_id, $3, $4, description, $5, priority, status_id, color, start_at, due_at, remind_minutes, $6 FROM cards WHERE id = $1",
+        "INSERT INTO cards (id, board_id, list_id, number, title, description, position, priority, status_id, color, start_at, due_at, remind_minutes, start_remind_minutes, created_by)
+         SELECT $2, board_id, list_id, $3, $4, description, $5, priority, status_id, color, start_at, due_at, remind_minutes, start_remind_minutes, $6 FROM cards WHERE id = $1",
     )
     .bind(id)
     .bind(new_id)
@@ -1486,6 +1495,7 @@ pub async fn bulk(
                     due_at: c.due_at,
                     start_at: c.start_at,
                     remind_minutes: c.remind_minutes,
+                    start_remind_minutes: None,
                     estimate_minutes: c.estimate_minutes,
                     owner_id: None,
                     list_id: c.list_id,
