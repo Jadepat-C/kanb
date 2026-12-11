@@ -7,6 +7,13 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
+## 0.5.6 (2026-12-11)
+
+### Added
+- **Show everyone's email on profile cards** (Admin → Security). Emails stay hidden unless each person switches theirs
+  on; a super admin can now show every email instead. People see a note in Profile → Account while it's on, and
+  turning it on or off is recorded in the activity log.
+
 ## 0.5.5 (2026-12-11)
 
 ### New

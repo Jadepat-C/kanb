@@ -59,13 +59,16 @@ export function ContactFields({ me, value, onChange }: { me: User; value: Contac
         </h2>
         <p className="text-xs text-muted">{t('contact.hint')}</p>
       </div>
-      <label className="flex items-center gap-2 text-sm">
-        <Toggle checked={value.show_email} disabled={!me.email} onChange={(v) => onChange({ ...value, show_email: v })} />
-        <span>
-          {t('contact.showEmail')}
-          <span className="text-muted"> ({me.email || t('contact.noEmail')})</span>
-        </span>
-      </label>
+      <div>
+        <label className="flex items-center gap-2 text-sm">
+          <Toggle checked={value.show_email || me.emails_forced} disabled={!me.email || me.emails_forced} onChange={(v) => onChange({ ...value, show_email: v })} />
+          <span>
+            {t('contact.showEmail')}
+            <span className="text-muted"> ({me.email || t('contact.noEmail')})</span>
+          </span>
+        </label>
+        {me.emails_forced && <p className="mt-1 text-xs text-muted" data-testid="emails-forced">{t('contact.emailsForced')}</p>}
+      </div>
       <div className="space-y-1">
         <span className="text-xs font-medium text-muted">{t('contact.phone')}</span>
         <div className="flex gap-2">

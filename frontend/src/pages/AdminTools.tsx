@@ -141,6 +141,7 @@ function describe(t: TFunction, e: AuditEntry, names: Map<string, string>) {
     extra.push(t(`audit.area.${d.area}`))
     if (d.area === 'security' && typeof d.require_2fa === 'boolean') extra.push(t(d.require_2fa ? 'audit.require2faOn' : 'audit.require2faOff'))
     if (d.area === 'security' && typeof d.public_links === 'boolean') extra.push(t(d.public_links ? 'audit.publicLinksOn' : 'audit.publicLinksOff'))
+    if (d.area === 'security' && typeof d.show_emails === 'boolean') extra.push(t(d.show_emails ? 'audit.showEmailsOn' : 'audit.showEmailsOff'))
     if (Array.isArray(d.fields) && d.fields.length) extra.push(d.fields.join(', '))
     if (d.area === 'announcement') extra.push(d.removed ? t('audit.removed') : `“${String(d.text ?? '')}”`)
     if (d.area === 'signup' && (d.approval === 'review' || d.approval === 'auto')) extra.push(`${t('signup.approval')} ${t(`signup.${d.approval}`)}`)

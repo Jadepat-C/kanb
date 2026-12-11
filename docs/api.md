@@ -310,7 +310,7 @@ is `{done, failed: [{id, error}]}`.
 | GET, PUT | `/admin/email` | email (SMTP) settings |
 | POST | `/admin/email/test` | send a test email: `{to}` |
 | GET, PUT | `/admin/notifications` | which notification channels are on for everyone |
-| GET, PUT | `/admin/security` | `{require_2fa, public_links}` |
+| GET, PUT | `/admin/security` | `{require_2fa, public_links, show_emails}`; a setting left out keeps its value. `show_emails`: every profile card shows the person's email, whatever they chose (off by default); `/me` reports it as `emails_forced` |
 | GET | `/admin/audit` | the activity log: `?topic=&user=&before=` |
 | GET | `/admin/storage` | storage use |
 | GET | `/admin/boards` | every board. To change one, a super admin uses the board endpoints below, member or not; changes to a board they aren't a member of (settings, archive, restore, members) are written to the audit log |
