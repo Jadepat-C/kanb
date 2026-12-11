@@ -13,12 +13,13 @@ import { toastError, toastSuccess } from './toast'
 import { Button, Dialog, Field, Input, Toggle } from './ui'
 
 type Kind = 'discord' | 'slack' | 'teams' | 'googlechat' | 'telegram' | 'line' | 'ntfy' | 'gotify' | 'webhook'
-/** What a person can be notified about (as the server's notify::KINDS); the first five are on by default. */
+/** What a person can be notified about (as the server's notify::KINDS); the first six are on by default. */
 export const EVENTS = [
   'assigned',
   'mentioned',
   'commented',
   'due_soon',
+  'starts_soon',
   'overdue',
   'card_created',
   'card_moved',

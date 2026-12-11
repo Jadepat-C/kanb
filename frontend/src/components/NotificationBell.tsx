@@ -35,6 +35,7 @@ export interface Notification {
     | 'mentioned'
     | 'commented'
     | 'due_soon'
+    | 'starts_soon'
     | 'overdue'
     | 'card_created'
     | 'card_moved'
@@ -56,6 +57,7 @@ export interface Notification {
     names?: string[]
     snippet?: string
     due_at?: string
+    start_at?: string
     to?: string
     restored?: boolean
     changes?: { en: string[]; th: string[] }
@@ -126,7 +128,8 @@ function describe(t: T, n: Notification, withoutActor = false) {
   if (n.kind === 'signup') return t('notifications.signup', { count: n.data.count ?? 1 })
   const card = n.card_number ? `#${n.card_number} ${n.card_title ?? ''}`.trim() : (n.board_name ?? '')
   const key = n.kind === 'archived' && n.data.restored ? 'restored' : n.kind
-  const when = n.data.due_at ? fmtDate(n.data.due_at, true) : ''
+  const at = n.kind === 'starts_soon' ? n.data.start_at : n.data.due_at
+  const when = at ? fmtDate(at, true) : ''
   const text = t(`notifications.${key}`, { card, to: n.data.to ?? '', when })
   return withoutActor || !n.actor_name ? text : `${n.actor_name} ${text}`
 }
@@ -143,6 +146,7 @@ const ICON = {
   mentioned: AtSign,
   commented: MessageSquare,
   due_soon: CalendarClock,
+  starts_soon: CalendarClock,
   overdue: CalendarClock,
   card_created: Plus,
   card_moved: ArrowRightLeft,

@@ -153,7 +153,7 @@ pub(crate) fn open_cfg(kind: &str, mut cfg: Map<String, Value>) -> Map<String, V
     cfg
 }
 
-const EVENTS: [&str; 11] = crate::notify::KINDS;
+const EVENTS: [&str; 12] = crate::notify::KINDS;
 
 fn get<'a>(cfg: &'a Map<String, Value>, k: &str) -> &'a str {
     cfg.get(k).and_then(|v| v.as_str()).map(str::trim).unwrap_or("")
@@ -579,7 +579,7 @@ pub(crate) async fn send(state: &AppState, sys: &System, kind: &str, cfg: &Map<S
                 headers.push(("Authorization", format!("Bearer {}", get(cfg, "token"))));
             }
             let tag = match m.kind.as_str() {
-                "due_soon" | "overdue" | "due" => "alarm_clock",
+                "due_soon" | "starts_soon" | "overdue" | "due" => "alarm_clock",
                 "commented" => "speech_balloon",
                 "mentioned" => "speech_balloon",
                 _ => "bell",

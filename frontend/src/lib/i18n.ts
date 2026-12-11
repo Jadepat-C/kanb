@@ -62,6 +62,7 @@ const en = {
     markdownHint: 'Markdown supported · paste or drop images', editDescription: 'Edit description',
     status_normal: 'In progress', status_blocked: 'Blocked', status_ready: 'Ready',
     remind: 'Reminder', remindHint: 'When assignees get the “due soon” reminder',
+    startRemind: 'Start reminder', startRemindHint: 'When assignees get the “starts soon” reminder',
     remindOpt: { 0: 'No reminder', 15: '15 minutes before', 60: '1 hour before', 180: '3 hours before', 1440: '1 day before', 2880: '2 days before', 10080: '1 week before' },
     remindCustom: '{{n}} minutes before',
   },
@@ -212,7 +213,7 @@ const en = {
   notifications: {
     title: 'Notifications', markAll: 'Mark all read', empty: 'Nothing yet. You’ll see assignments, @mentions, comments on your cards and due dates here.', unread: 'unread',
     assigned: 'assigned you to {{card}}', mentioned: 'mentioned you in {{card}}', commented: 'commented on {{card}}',
-    due_soon: '{{card}} is due {{when}}', overdue: '{{card}} is overdue',
+    due_soon: '{{card}} is due {{when}}', starts_soon: '{{card}} starts {{when}}', overdue: '{{card}} is overdue',
     card_created: 'created {{card}}', card_moved: 'moved {{card}} to {{to}}', status: 'changed the status of {{card}}', card_updated: 'updated {{card}}',
     attachments: 'changed the attachments of {{card}}', archived: 'archived {{card}}', restored: 'restored {{card}}',
     signup_one: '{{count}} sign-up is waiting for your approval', signup_other: '{{count}} sign-ups are waiting for your approval', clearAll: 'Clear all', clearTitle: 'Clear all notifications?', clearMsg: 'They’re removed from this list for good. Reminders you cleared aren’t sent again.', cleared: 'Notifications cleared', dismiss: 'Clear',
@@ -380,7 +381,7 @@ const en = {
     test: 'Send test', testing: 'Sending…', testOk: 'Test message sent. Check that it arrived.', testSent: 'Test sent to {{name}}',
     lastSent: 'Last delivered {{when}}', allEvents: 'all notifications', events: 'Send these notifications',
     keepSecret: '•••••• saved — leave empty to keep', deleteMsg: 'Delete the contact point “{{name}}”?',
-    ev: { assigned: 'Assigned to me', mentioned: '@mentions', commented: 'Comments on my cards', due_soon: 'My cards due soon', overdue: 'My cards overdue', card_created: 'New cards on my boards', card_moved: 'My cards moved', status: 'Status of my cards changed', card_updated: 'Other edits to my cards (title, description, dates, labels…)', attachments: 'Files added to or removed from my cards', archived: 'My cards archived or restored' },
+    ev: { assigned: 'Assigned to me', mentioned: '@mentions', commented: 'Comments on my cards', due_soon: 'My cards due soon', starts_soon: 'My cards starting soon', overdue: 'My cards overdue', card_created: 'New cards on my boards', card_moved: 'My cards moved', status: 'Status of my cards changed', card_updated: 'Other edits to my cards (title, description, dates, labels…)', attachments: 'Files added to or removed from my cards', archived: 'My cards archived or restored' },
     field: {
       url: 'Webhook URL', token: 'Token', secret: 'Signing secret', bot_token: 'Bot token', chat_id: 'Chat ID',
       line_token: 'Channel access token', line_to: 'User / group ID', ntfy_url: 'Topic URL', ntfy_token: 'Access token', gotify_url: 'Server URL', gotify_token: 'App token',
@@ -749,6 +750,7 @@ const th: Dict = {
     markdownHint: 'รองรับ Markdown · วางหรือลากรูปภาพได้', editDescription: 'แก้ไขรายละเอียด',
     status_normal: 'กำลังดำเนินการ', status_blocked: 'ติดปัญหา', status_ready: 'พร้อม',
     remind: 'การเตือน', remindHint: 'เวลาที่ผู้รับผิดชอบจะได้รับการเตือน “ใกล้ครบกำหนด”',
+    startRemind: 'เตือนก่อนเริ่ม', startRemindHint: 'เวลาที่ผู้รับผิดชอบจะได้รับการเตือน “ใกล้ถึงวันเริ่ม”',
     remindOpt: { 0: 'ไม่เตือน', 15: '15 นาทีก่อน', 60: '1 ชั่วโมงก่อน', 180: '3 ชั่วโมงก่อน', 1440: '1 วันก่อน', 2880: '2 วันก่อน', 10080: '1 สัปดาห์ก่อน' },
     remindCustom: '{{n}} นาทีก่อน',
   },
@@ -898,7 +900,7 @@ const th: Dict = {
   notifications: {
     title: 'การแจ้งเตือน', markAll: 'อ่านทั้งหมดแล้ว', empty: 'ยังไม่มีการแจ้งเตือน การมอบหมายงาน การกล่าวถึง (@) ความคิดเห็นในการ์ดของคุณ และกำหนดส่งจะแสดงที่นี่', unread: 'ยังไม่อ่าน',
     assigned: 'มอบหมาย {{card}} ให้คุณ', mentioned: 'กล่าวถึงคุณใน {{card}}', commented: 'แสดงความคิดเห็นใน {{card}}',
-    due_soon: '{{card}} จะครบกำหนด {{when}}', overdue: '{{card}} เลยกำหนดแล้ว',
+    due_soon: '{{card}} จะครบกำหนด {{when}}', starts_soon: '{{card}} จะเริ่ม {{when}}', overdue: '{{card}} เลยกำหนดแล้ว',
     card_created: 'สร้าง {{card}}', card_moved: 'ย้าย {{card}} ไปที่ {{to}}', status: 'เปลี่ยนสถานะของ {{card}}', card_updated: 'อัปเดต {{card}}',
     attachments: 'เปลี่ยนไฟล์แนบของ {{card}}', archived: 'เก็บ {{card}} เข้าที่เก็บ', restored: 'กู้คืน {{card}}',
     signup_other: 'มีผู้สมัคร {{count}} คนรอการอนุมัติ', clearAll: 'ล้างทั้งหมด', clearTitle: 'ล้างการแจ้งเตือนทั้งหมด?', clearMsg: 'การแจ้งเตือนจะถูกนำออกจากรายการถาวร การเตือนที่ล้างแล้วจะไม่ถูกส่งซ้ำ', cleared: 'ล้างการแจ้งเตือนแล้ว', dismiss: 'ล้าง',
@@ -1066,7 +1068,7 @@ const th: Dict = {
     test: 'ส่งทดสอบ', testing: 'กำลังส่ง…', testOk: 'ส่งข้อความทดสอบแล้ว ตรวจดูว่าได้รับหรือไม่', testSent: 'ส่งทดสอบไปที่ {{name}} แล้ว',
     lastSent: 'ส่งสำเร็จล่าสุด {{when}}', allEvents: 'การแจ้งเตือนทั้งหมด', events: 'ส่งการแจ้งเตือนเหล่านี้',
     keepSecret: '•••••• บันทึกไว้แล้ว — เว้นว่างเพื่อใช้ค่าเดิม', deleteMsg: 'ลบช่องทาง “{{name}}” หรือไม่?',
-    ev: { assigned: 'มอบหมายให้ฉัน', mentioned: 'การกล่าวถึง (@)', commented: 'ความคิดเห็นในการ์ดของฉัน', due_soon: 'การ์ดของฉันใกล้ครบกำหนด', overdue: 'การ์ดของฉันเลยกำหนด', card_created: 'การ์ดใหม่ในบอร์ดของฉัน', card_moved: 'การ์ดของฉันถูกย้าย', status: 'สถานะการ์ดของฉันเปลี่ยน', card_updated: 'การแก้ไขอื่นในการ์ดของฉัน (ชื่อ รายละเอียด วันที่ ป้ายกำกับ…)', attachments: 'เพิ่มหรือลบไฟล์ในการ์ดของฉัน', archived: 'การ์ดของฉันถูกเก็บหรือกู้คืน' },
+    ev: { assigned: 'มอบหมายให้ฉัน', mentioned: 'การกล่าวถึง (@)', commented: 'ความคิดเห็นในการ์ดของฉัน', due_soon: 'การ์ดของฉันใกล้ครบกำหนด', starts_soon: 'การ์ดของฉันใกล้ถึงวันเริ่ม', overdue: 'การ์ดของฉันเลยกำหนด', card_created: 'การ์ดใหม่ในบอร์ดของฉัน', card_moved: 'การ์ดของฉันถูกย้าย', status: 'สถานะการ์ดของฉันเปลี่ยน', card_updated: 'การแก้ไขอื่นในการ์ดของฉัน (ชื่อ รายละเอียด วันที่ ป้ายกำกับ…)', attachments: 'เพิ่มหรือลบไฟล์ในการ์ดของฉัน', archived: 'การ์ดของฉันถูกเก็บหรือกู้คืน' },
     field: {
       url: 'Webhook URL', token: 'โทเค็น', secret: 'คีย์ลงนาม', bot_token: 'โทเค็นบอต', chat_id: 'Chat ID',
       line_token: 'Channel access token', line_to: 'User / group ID', ntfy_url: 'URL ของหัวข้อ', ntfy_token: 'Access token', gotify_url: 'URL ของเซิร์ฟเวอร์', gotify_token: 'โทเค็นแอป',
