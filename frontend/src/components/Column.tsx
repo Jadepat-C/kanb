@@ -3,7 +3,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Archive, ArrowDownUp, CircleDot, LayoutTemplate, ChevronsLeftRight, ChevronsRightLeft, Gauge, GripVertical, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArrowDownUp, Trash, CircleDot, LayoutTemplate, ChevronsLeftRight, ChevronsRightLeft, Gauge, GripVertical, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../lib/api'
@@ -172,6 +172,7 @@ export function Column({
             <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold" onDoubleClick={() => canManage && setRenaming(true)}>
               <span className="truncate">{list.name}</span>
               <LinkedStatusDot list={list} b={b} />
+              <BinBadge list={list} b={b} />
             </h3>
           )}
           <span className={clsx('rounded px-1.5 text-xs', over ? 'bg-red-500/15 font-semibold text-red-600' : 'text-muted')}>
@@ -511,6 +512,19 @@ export function LinkedStatusDot({ list, b }: { list: List; b: BoardHelpers }) {
       {sts.slice(0, 5).map((s) => (
         <span key={s.id} className="h-2 w-2 rounded-full ring-1 ring-[var(--column)]" style={{ background: s.color }} />
       ))}
+    </span>
+  )
+}
+
+/** A bin column's icon in its header, saying what happens to cards left in it. */
+export function BinBadge({ list, b }: { list: List; b: BoardHelpers }) {
+  const { t } = useTranslation()
+  if (!list.is_bin || !b.data) return null
+  const { bin_action, bin_days } = b.data.board
+  const tip = t(bin_action === 'delete' ? 'bin.badgeDelete' : 'bin.badgeArchive', { count: bin_days })
+  return (
+    <span title={tip} aria-label={tip} role="img" className={clsx('shrink-0', bin_action === 'delete' ? 'text-red-600 dark:text-red-400' : 'text-muted')}>
+      <Trash size={13} />
     </span>
   )
 }

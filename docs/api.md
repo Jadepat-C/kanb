@@ -118,7 +118,7 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 | GET | `/boards` | signed in | your boards (`?archived=true` for archived ones, `?q=` to search their names) |
 | POST | `/boards` | may create boards | new board: `{name, description?, color?, lists?: [names]}` |
 | GET | `/boards/{id}` | member | the board with its columns, cards, labels, statuses, members and roles |
-| PATCH | `/boards/{id}` | board.manage | `{name?, description?, color?, auto_assign?}`; `auto_assign` = `{enabled, creator, user_ids}`: assign every new card to its creator and/or these members (a template's own assignees take its place) |
+| PATCH | `/boards/{id}` | board.manage | `{name?, description?, color?, auto_assign?, bin_action?, bin_days?}`; `bin_action` (`archive` or `delete`) and `bin_days` (1–365) say what bin columns do with cards left in them without activity; changing them needs cards.archive (cards.delete for `delete`) on every card, and switching to `delete` or shortening the time restarts every bin's clock; `auto_assign` = `{enabled, creator, user_ids}`: assign every new card to its creator and/or these members (a template's own assignees take its place) |
 | DELETE | `/boards/{id}` | board.archive | archive the board |
 | POST | `/boards/{id}/restore` | board.archive | restore an archived board |
 | DELETE | `/boards/{id}/permanent` | board.delete | delete for good, with all its cards and files |
@@ -136,10 +136,10 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 | Method | Path | Needs | What it does |
 |---|---|---|---|
 | POST | `/boards/{id}/lists` | lists.create | new column: `{name}` |
-| PATCH | `/lists/{id}` | lists.edit | `{name?, color?, wip_limit?, folded?, index?, status_ids?}`; `status_ids` sets the column's linked statuses (`[]` unlinks; 0.5.1's single `status_id` is still accepted). A card moved into the column gets one of them (the one given with the move, otherwise the first) unless it already has one; a card given one of them (`PATCH /cards/{id}`) moves to a linked column; a card created in it starts with the first. Lists carry `status_ids` |
+| PATCH | `/lists/{id}` | lists.edit | `{name?, color?, wip_limit?, folded?, index?, status_ids?, is_bin?}`; `is_bin: true` makes it a bin column (needs cards.archive, or cards.delete when the board's bins delete, on every card), and its clock starts then; `status_ids` sets the column's linked statuses (`[]` unlinks; 0.5.1's single `status_id` is still accepted). A card moved into the column gets one of them (the one given with the move, otherwise the first) unless it already has one; a card given one of them (`PATCH /cards/{id}`) moves to a linked column; a card created in it starts with the first. Lists carry `status_ids` |
 | DELETE | `/lists/{id}` | lists.delete (+ cards.delete when it has cards) | delete a column |
 | POST | `/lists/{id}/archive`, `/lists/{id}/restore` | lists.archive | archive or restore a column |
-| GET | `/boards/{id}/archived-lists` | member | archived columns |
+| GET | `/boards/{id}/archived-lists` | archive.view | archived columns |
 | POST | `/lists/{id}/sort` | cards.move | sort a column: `{by: "priority"|"due"|"created"|"updated"|"title"|"number", desc?}` |
 | POST | `/boards/{id}/labels` | labels.manage | `{name, color}` |
 | PATCH, DELETE | `/labels/{id}` | labels.manage | rename / recolour, delete |
@@ -155,7 +155,7 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 | Method | Path | Needs | What it does |
 |---|---|---|---|
 | POST | `/lists/{id}/cards` | cards.create | `{title, description?, at?: "top"|"bottom", due_at?, template_id?}` |
-| GET | `/cards/{id}` | member | the card, its attachments, and whether you watch it |
+| GET | `/cards/{id}` | member (archive.view for an archived card) | the card, its attachments, and whether you watch it |
 | PATCH | `/cards/{id}` | cards.edit / cards.status / cards.due / time.estimate | `{title?, description?, priority?, color?, status_id?, start_at?, due_at?, remind_minutes?, start_remind_minutes?, estimate_minutes?, owner_id?}`; `remind_minutes` / `start_remind_minutes`: the "due soon" / "starts soon" reminder, minutes before the date (null = 1 day, 0 = none); `estimate_minutes` needs time.estimate; `owner_id` (cards.edit) hands the card to another board member (not null). Cards carry `owner_id`: it starts as the creator, and "own cards only" roles are limited to cards they own; with `status_id`, `list_id` picks the column to move to when that status is linked to several (default: the first active one; a card already in one stays) |
 | POST | `/cards/{id}/move` | cards.move | `{list_id, index, status_id?}`; `status_id` picks the status when the column is linked to several |
 | PUT | `/cards/{id}/labels` | cards.labels | the card's labels: `{ids}` |
@@ -166,8 +166,8 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 | DELETE | `/cards/{id}` | cards.archive | archive |
 | POST | `/cards/{id}/restore` | cards.archive | restore |
 | DELETE | `/cards/{id}/permanent` | cards.delete | delete for good |
-| GET | `/boards/{id}/archived-cards` | member | archived cards |
-| GET | `/cards/{id}/timeline` | member | comments and history, newest first |
+| GET | `/boards/{id}/archived-cards` | archive.view | archived cards; `auto` is true when a bin column archived it |
+| GET | `/cards/{id}/timeline` | member (archive.view for an archived card) | comments and history, newest first |
 | POST | `/boards/{id}/cards/bulk` | per card, as below | one change to many cards (at most 500): `{card_ids, action, …}`; a move takes `status_id?` and an update's `changes` take `list_id?`, as for one card |
 | PUT | `/cards/{id}/calendar` | member | put the card in your calendar feed or take it out: `{on: true|false}` |
 | POST | `/cards/{id}/save-template` | cards.create | save the card as a card template: `{name}` |
@@ -184,14 +184,14 @@ is `{done, failed: [{id, error}]}`.
 | PATCH | `/comments/{id}` | the author | `{body}` |
 | DELETE | `/comments/{id}` | the author, or comments.moderate | delete |
 | POST | `/cards/{id}/attachments` | attachments.upload | multipart `file`; `?inline=1` for a picture inside the description |
-| GET | `/files/{id}` | member | download (`?download=1` to force a download) |
+| GET | `/files/{id}` | member (archive.view for an archived card) | download (`?download=1` to force a download) |
 | DELETE | `/attachments/{id}` | the uploader, or attachments.delete | delete |
 
 ### Time tracking
 
 | Method | Path | Needs | What it does |
 |---|---|---|---|
-| GET | `/cards/{id}/time` | member | entries, total and estimate. Without time.view, `entries` holds only your own (`can_view_all: false`); the total still counts everyone's |
+| GET | `/cards/{id}/time` | member (archive.view for an archived card) | entries, total and estimate. Without time.view, `entries` holds only your own (`can_view_all: false`); the total still counts everyone's |
 | POST | `/cards/{id}/time` | time.log | time entered by hand: `{minutes, started_at?, note?}` |
 | POST | `/cards/{id}/time/start` | time.log | start your timer here (one runs at a time; another is stopped and logged first) |
 | POST | `/me/timer/stop` | signed in | stop your timer: `{minutes?, note?}` (`minutes` corrects a timer that ran on) |

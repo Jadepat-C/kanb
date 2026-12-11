@@ -313,14 +313,22 @@ pub async fn download(
     Path(id): Path<Uuid>,
     Query(q): Query<DownloadQuery>,
 ) -> AppResult<Response> {
-    let row: (Uuid, String, String, String, i64) = sqlx::query_as(
-        "SELECT board_id, filename, content_type, object_key, size FROM attachments WHERE id = $1 AND deleted_at IS NULL",
+    let row: (Uuid, String, String, String, i64, Option<Uuid>) = sqlx::query_as(
+        "SELECT board_id, filename, content_type, object_key, size, card_id FROM attachments WHERE id = $1 AND deleted_at IS NULL",
     )
     .bind(id)
     .fetch_one(&state.db)
     .await?;
-    let (board_id, filename, content_type, key, size) = row;
-    board_access(&state.db, &u, board_id).await?;
+    let (board_id, filename, content_type, key, size, card_id) = row;
+    match card_id {
+        // a file on an archived card needs "archive.view", like the card
+        Some(card) => {
+            perms::card_for_read(&state.db, &u, card).await?;
+        }
+        None => {
+            board_access(&state.db, &u, board_id).await?;
+        }
+    }
     serve(&state, &filename, &content_type, &key, size, q.forced(), "private, max-age=86400").await
 }
 
@@ -357,11 +365,16 @@ pub async fn delete_attachment(
         .fetch_one(&state.db)
         .await?;
     let access = board_access(&state.db, &u, board_id).await?;
-    if uploaded_by != Some(u.id) {
-        match card_id {
-            Some(c) => access.require_on(perms::ATTACHMENTS_DELETE, perms::card_owner_any(&state.db, c).await?.1)?,
-            None => access.require_all(perms::ATTACHMENTS_DELETE)?,
+    match card_id {
+        // an archived card's files stay until it's restored (or deleted for good), whoever uploaded them
+        Some(c) => {
+            let (_, owner) = perms::card_owner(&state.db, c).await?;
+            if uploaded_by != Some(u.id) {
+                access.require_on(perms::ATTACHMENTS_DELETE, owner)?;
+            }
         }
+        None if uploaded_by != Some(u.id) => access.require_all(perms::ATTACHMENTS_DELETE)?,
+        None => {}
     }
     let mut tx = state.db.begin().await?;
     sqlx::query("UPDATE attachments SET deleted_at = now() WHERE id = $1").bind(id).execute(&mut *tx).await?;

@@ -67,8 +67,8 @@ async fn entries(db: &PgPool, card_id: Uuid) -> AppResult<Vec<Entry>> {
 
 /// GET /cards/{id}/time
 pub async fn list(State(state): State<AppState>, CurrentUser(u): CurrentUser, Path(card_id): Path<Uuid>) -> AppResult<Json<Value>> {
-    let (board_id, owner) = perms::card_owner(&state.db, card_id).await?;
-    let access = board_access(&state.db, &u, board_id).await?;
+    let (_, access, archived) = perms::card_for_read(&state.db, &u, card_id).await?;
+    let (owner,): (Option<Uuid>,) = sqlx::query_as("SELECT owner_id FROM cards WHERE id = $1").bind(card_id).fetch_one(&state.db).await?;
     let view_all = access.can(perms::TIME_VIEW);
     let all = entries(&state.db, card_id).await?;
     let (estimate,): (Option<i32>,) = sqlx::query_as("SELECT estimate_minutes FROM cards WHERE id = $1").bind(card_id).fetch_one(&state.db).await?;
@@ -80,10 +80,11 @@ pub async fn list(State(state): State<AppState>, CurrentUser(u): CurrentUser, Pa
         "estimate_minutes": estimate,
         // false: `entries` holds only this member's own
         "can_view_all": view_all,
-        "can_log": access.can(perms::TIME_LOG),
-        "can_estimate": access.can_on(perms::TIME_ESTIMATE, owner),
+        // an archived card is read-only until it's restored
+        "can_log": !archived && access.can(perms::TIME_LOG),
+        "can_estimate": !archived && access.can_on(perms::TIME_ESTIMATE, owner),
         // fix anyone's entries
-        "can_manage": access.can(perms::TIME_MANAGE),
+        "can_manage": !archived && access.can(perms::TIME_MANAGE),
     })))
 }
 

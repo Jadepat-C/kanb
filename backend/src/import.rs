@@ -263,13 +263,20 @@ async fn create(
         crate::boards::insert_board(&mut tx, Some(u.id), u.id, &u.locale, &board_name, &m.description, m.color.as_deref(), &names).await?;
     let bid = board.id;
     for (l, id) in m.lists.iter().zip(&list_ids) {
-        sqlx::query("UPDATE lists SET color = $2, wip_limit = $3, archived_at = CASE WHEN $4 THEN now() END WHERE id = $1")
-            .bind(id)
-            .bind(&l.color)
-            .bind(l.wip_limit)
-            .bind(l.archived)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE lists SET color = $2, wip_limit = $3, archived_at = CASE WHEN $4 THEN now() END,
+                is_bin = $5, bin_since = CASE WHEN $5 THEN now() END WHERE id = $1",
+        )
+        .bind(id)
+        .bind(&l.color)
+        .bind(l.wip_limit)
+        .bind(l.archived)
+        .bind(l.bin)
+        .execute(&mut *tx)
+        .await?;
+    }
+    if let Some((action, days)) = &m.bin {
+        sqlx::query("UPDATE boards SET bin_action = $2, bin_days = $3 WHERE id = $1").bind(bid).bind(action).bind(days).execute(&mut *tx).await?;
     }
     // statuses: the file's replace the defaults; names the cards use that don't exist yet are added
     let mut statuses: Vec<(String, Uuid, bool)> = Vec::new();

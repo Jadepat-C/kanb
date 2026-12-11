@@ -471,7 +471,7 @@ async fn dispatch(state: &AppState) -> anyhow::Result<()> {
         "SELECT e.id, e.card_id, e.board_id, e.actor_id, e.kind, e.data, e.created_at,
                 (SELECT {dn} FROM users u WHERE u.id = e.actor_id) AS actor, c.number, c.title, b.name AS board_name
          FROM card_events e JOIN cards c ON c.id = e.card_id JOIN boards b ON b.id = e.board_id
-         WHERE e.id > $1 AND e.created_at < now() - interval '8 seconds'
+         WHERE e.id > $1 AND e.created_at < now() - interval '8 seconds' AND NOT (e.data ? 'auto')
          ORDER BY e.id LIMIT 1000",
         dn = crate::auth::DISPLAY_NAME_SQL
     ))

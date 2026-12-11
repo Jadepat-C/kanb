@@ -422,8 +422,7 @@ pub async fn get_card(
     CurrentUser(u): CurrentUser,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<CardDetail>> {
-    let board_id = board_of_card(&state.db, id).await?;
-    board_access(&state.db, &u, board_id).await?;
+    perms::card_for_read(&state.db, &u, id).await?;
     let card: Card = sqlx::query_as(sqlf!(
         "SELECT c.id, c.board_id, c.list_id, c.number, c.title, c.description, c.priority, c.status_id, c.color, c.start_at, c.due_at, c.remind_minutes, c.start_remind_minutes, c.done_at,
                 c.created_by, (SELECT {DN} FROM users u WHERE u.id = c.created_by) AS created_by_name, c.owner_id, c.created_at, c.updated_at,
@@ -923,8 +922,7 @@ pub async fn timeline(
     CurrentUser(u): CurrentUser,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<Vec<TimelineItem>>> {
-    let board_id = board_of_card(&state.db, id).await?;
-    board_access(&state.db, &u, board_id).await?;
+    perms::card_for_read(&state.db, &u, id).await?;
     type C = (Uuid, Option<Uuid>, String, DateTime<Utc>, DateTime<Utc>, Option<String>, Option<String>, Option<Uuid>, bool);
     let comments: Vec<C> = sqlx::query_as(sqlf!(
         "SELECT cm.id, cm.author_id, cm.body, cm.created_at, cm.updated_at, COALESCE({DN}, cm.imported_author), u.avatar_color, u.avatar_id,
@@ -1022,7 +1020,7 @@ pub async fn create_comment(
 async fn comment_ctx(state: &AppState, id: Uuid) -> AppResult<(Uuid, Uuid, Option<Uuid>)> {
     let row: (Uuid, Uuid, Option<Uuid>) = sqlx::query_as(
         "SELECT c.board_id, c.id, cm.author_id FROM comments cm JOIN cards c ON c.id = cm.card_id
-         WHERE cm.id = $1 AND cm.deleted_at IS NULL",
+         WHERE cm.id = $1 AND cm.deleted_at IS NULL AND c.archived_at IS NULL",
     )
     .bind(id)
     .fetch_one(&state.db)
@@ -1233,6 +1231,8 @@ pub struct ArchivedCard {
     list_name: String,
     archived_at: DateTime<Utc>,
     archived_by: Option<String>,
+    /// archived by a bin column, not a person
+    auto: bool,
     created_by: Option<Uuid>,
     owner_id: Option<Uuid>,
 }
@@ -1242,11 +1242,13 @@ pub async fn archived_cards(
     CurrentUser(u): CurrentUser,
     Path(board_id): Path<Uuid>,
 ) -> AppResult<Json<Vec<ArchivedCard>>> {
-    board_access(&state.db, &u, board_id).await?;
+    board_access(&state.db, &u, board_id).await?.require(perms::ARCHIVE_VIEW)?;
     let rows: Vec<ArchivedCard> = sqlx::query_as(sqlf!(
         "SELECT c.id, c.number, c.title, l.name AS list_name, c.archived_at, c.created_by, c.owner_id,
                 (SELECT {DN} FROM card_events e JOIN users u ON u.id = e.actor_id
-                 WHERE e.card_id = c.id AND e.kind = 'archived' ORDER BY e.id DESC LIMIT 1) AS archived_by
+                 WHERE e.card_id = c.id AND e.kind = 'archived' ORDER BY e.id DESC LIMIT 1) AS archived_by,
+                COALESCE((SELECT e.data ? 'auto' FROM card_events e
+                 WHERE e.card_id = c.id AND e.kind = 'archived' ORDER BY e.id DESC LIMIT 1), false) AS auto
          FROM cards c JOIN lists l ON l.id = c.list_id
          WHERE c.board_id = $1 AND c.archived_at IS NOT NULL AND l.archived_at IS NULL
          ORDER BY c.archived_at DESC"

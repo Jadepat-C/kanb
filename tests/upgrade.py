@@ -120,6 +120,10 @@ def check(path: str) -> int:
     uc = next((c for c in (ub or {}).get("cards", []) if c.get("id") == s["user_card"]), {}) if st == 200 and isinstance(ub, dict) else {}
     expect("another person's card is owned by them", uc.get("owner_id") == s["user_id"], (st, uc.get("owner_id")))
     expect("columns start unlinked", all(not l.get("status_ids") for l in (board or {}).get("lists", [])) if isinstance(board, dict) else False)
+    # bin columns: every role keeps seeing the archive
+    roles = (board or {}).get("roles", []) if isinstance(board, dict) else []
+    expect("existing roles may see the archive", bool(roles) and all("archive.view" in r.get("permissions", []) for r in roles))
+    expect("no column is a bin", not any(l.get("is_bin") for l in (board or {}).get("lists", [])) if isinstance(board, dict) else False)
     # start reminders: people who get "due soon" reminders get "starts soon" ones too
     expect("\"starts soon\" reminders are on for people with \"due soon\"", "starts_soon" in admin.ok("GET", "/me").get("notify_events", []))
     # 0.5.3: timesheet permissions; existing roles keep what they could do

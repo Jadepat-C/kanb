@@ -5,6 +5,7 @@ macro_rules! sqlf {
 
 mod admin;
 mod agenda;
+mod bins;
 mod admin_tools;
 mod analytics;
 mod audit;
@@ -322,6 +323,7 @@ async fn serve(db: PgPool, config: Config) -> anyhow::Result<()> {
     analytics::spawn_snapshots(state.clone());
     board_contacts::spawn_dispatch(state.clone());
     recurring::spawn_job(state.clone());
+    bins::spawn_job(state.clone());
     audit::spawn_pruner(state.clone());
     let _ = admin_tools::STARTED.set(chrono::Utc::now());
     let upload_limit = config.max_upload_mb * 1024 * 1024 + 1024 * 1024;

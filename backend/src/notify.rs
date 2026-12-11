@@ -628,7 +628,7 @@ async fn activity(state: &AppState) -> anyhow::Result<()> {
     // 8 s old: a burst of edits becomes one notification (and its transaction has surely committed)
     let evs: Vec<Act> = sqlx::query_as(
         "SELECT id, card_id, board_id, actor_id, kind, data, created_at FROM card_events
-         WHERE id > $1 AND created_at < now() - interval '8 seconds' ORDER BY id LIMIT 1000",
+         WHERE id > $1 AND created_at < now() - interval '8 seconds' AND NOT (data ? 'auto') ORDER BY id LIMIT 1000",
     )
     .bind(cursor)
     .fetch_all(&state.db)
