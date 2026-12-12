@@ -32,7 +32,7 @@ use crate::{
 static TZ: OnceLock<String> = OnceLock::new();
 
 /// The server's time zone (TZ) as Postgres knows it, or UTC.
-async fn tz(db: &sqlx::PgPool) -> String {
+pub(crate) async fn tz(db: &sqlx::PgPool) -> String {
     if let Some(t) = TZ.get() {
         return t.clone();
     }
@@ -133,6 +133,16 @@ struct Bucket {
 }
 
 #[derive(Serialize, sqlx::FromRow)]
+struct ScatterPoint {
+    id: Uuid,
+    number: i32,
+    title: String,
+    done_at: DateTime<Utc>,
+    lead: f64,
+    cycle: Option<f64>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
 struct FlowPoint {
     day: NaiveDate,
     list_id: Uuid,
@@ -140,7 +150,7 @@ struct FlowPoint {
 }
 
 /// Every card of the board with the facts the queries need: `open`, `fin` (finished), and `done_at`.
-const BASE: &str = "WITH c AS (
+pub(crate) const BASE: &str = "WITH c AS (
     SELECT c.*, l.name AS list_name, l.archived_at AS list_archived,
            COALESCE(s.is_done, false) AS fin,
            (c.archived_at IS NULL AND l.archived_at IS NULL AND NOT COALESCE(s.is_done, false)) AS open
@@ -232,6 +242,62 @@ pub async fn board(State(state): State<AppState>, CurrentUser(u): CurrentUser, P
     .bind(board_id)
     .bind(since)
     .fetch_one(db)
+    .await?;
+
+    // each finished card for the scatter chart (newest 500), with the same lead / cycle definitions
+    let scatter: Vec<ScatterPoint> = sqlx::query_as(sqlf!(
+        "{BASE} SELECT c.id, c.number, c.title, c.done_at,
+                EXTRACT(EPOCH FROM (done_at - created_at))::float8 / 86400 AS lead,
+                EXTRACT(EPOCH FROM (done_at - (SELECT min(e.created_at) FROM card_events e
+                     WHERE e.card_id = c.id AND e.kind IN ('moved', 'status') AND e.created_at > c.created_at + interval '1 second'
+                       AND e.created_at < c.done_at)))::float8 / 86400 AS cycle
+         FROM c WHERE fin AND done_at >= $2 AND done_at >= created_at ORDER BY done_at DESC LIMIT 500"
+    ))
+    .bind(board_id)
+    .bind(since)
+    .fetch_all(db)
+    .await?;
+
+    // open cards by when they're due: overdue, each of the next 8 weeks (Monday start), later, no due date
+    let this_week: NaiveDate = sqlx::query_scalar("SELECT date_trunc('week', now() AT TIME ZONE $1)::date").bind(&tz).fetch_one(db).await?;
+    let forecast: Vec<(String, i64)> = sqlx::query_as(sqlf!(
+        "{BASE} SELECT CASE WHEN due_at IS NULL THEN 'none'
+                    WHEN due_at < now() THEN 'overdue'
+                    WHEN (due_at AT TIME ZONE $3)::date >= $4::date + 56 THEN 'later'
+                    ELSE to_char(date_trunc('week', due_at AT TIME ZONE $3), 'YYYY-MM-DD') END AS key,
+                count(*)
+         FROM c WHERE open AND $2::timestamptz IS NOT NULL GROUP BY 1"
+    ))
+    .bind(board_id)
+    .bind(since)
+    .bind(&tz)
+    .bind(this_week)
+    .fetch_all(db)
+    .await?;
+
+    // open cards by age (since created), per column. Buckets: <1d, 1-3d, 3-7d, 1-2w, 2-4w, 1-3mo, 3mo+
+    let aging: Vec<(Uuid, i32, i64)> = sqlx::query_as(sqlf!(
+        "{BASE} SELECT list_id, CASE WHEN a < 1 THEN 0 WHEN a < 3 THEN 1 WHEN a < 7 THEN 2 WHEN a < 14 THEN 3
+                                     WHEN a < 30 THEN 4 WHEN a < 90 THEN 5 ELSE 6 END::int4 AS bucket, count(*)
+         FROM (SELECT list_id, EXTRACT(EPOCH FROM now() - created_at)::float8 / 86400 AS a FROM c
+               WHERE open AND $2::timestamptz IS NOT NULL) x
+         GROUP BY 1, 2"
+    ))
+    .bind(board_id)
+    .bind(since)
+    .fetch_all(db)
+    .await?;
+
+    // finished cards per week and assignee (a card with two assignees counts for each; none = unassigned)
+    let per_person: Vec<(NaiveDate, Option<Uuid>, i64)> = sqlx::query_as(sqlf!(
+        "{BASE} SELECT date_trunc('week', c.done_at AT TIME ZONE $3)::date, a.user_id, count(*)
+         FROM c LEFT JOIN card_assignees a ON a.card_id = c.id
+         WHERE c.fin AND c.done_at >= $2 GROUP BY 1, 2"
+    ))
+    .bind(board_id)
+    .bind(since)
+    .bind(&tz)
+    .fetch_all(db)
     .await?;
 
     let columns: Vec<Column> = sqlx::query_as(sqlf!(
@@ -371,6 +437,10 @@ pub async fn board(State(state): State<AppState>, CurrentUser(u): CurrentUser, P
         "stale": stale, "blocked": blocked,
         "people": people, "labels": labels, "priority": priority, "statuses": statuses,
         "flow": flow,
+        "scatter": scatter,
+        "forecast": { "this_week": this_week, "buckets": forecast.iter().map(|(k, n)| json!({ "key": k, "cards": n })).collect::<Vec<_>>() },
+        "aging": aging.iter().map(|(l, b, n)| json!({ "list_id": l, "bucket": b, "cards": n })).collect::<Vec<_>>(),
+        "per_person": per_person.iter().map(|(w, u, n)| json!({ "week": w, "user_id": u, "cards": n })).collect::<Vec<_>>(),
     }))
 }
 

@@ -7,6 +7,24 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
+## 0.5.7 (2026-12-12)
+
+### Added
+- **Customisable Analytics.** People with the new *Manage analytics* permission (Owner and Admin roles get it) can
+  arrange the board's dashboard: drag or move charts, make them half or full width, remove them, and reset to the
+  built-in layout. Everyone sees the arranged dashboard.
+- **Chart builder.** "Add chart" → *Build a custom chart*: choose what to measure (cards, estimated time, time logged or
+  average lead time), which cards, how to group and split them (column, status, label, assignee, owner, creator,
+  priority, or by day/week/month of creation, finishing, due date or logging), a chart type (bars, columns, stacked,
+  line, donut, table) and filters, with a live preview.
+- **My charts.** Anyone who can view analytics can add charts only they see, below the board's dashboard.
+- **Five new ready-made charts:** burn-up, coming due (open cards by due week), age of open cards by column, finished
+  per person per week, and how long each card took (a dot per finished card; click to open it).
+
+### Upgrading
+- Database migration `0044` adds the dashboards table and gives *Manage analytics* to every role that can manage the
+  board. Boards keep the built-in layout (now including the new charts) until someone arranges them.
+
 ## 0.5.6 (2026-12-11)
 
 ### Added
