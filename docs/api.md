@@ -125,11 +125,39 @@ Paths are relative to `/api`. "Member" means anyone on the board (any role); sup
 | PUT | `/boards-order` | signed in | your own order of the boards list: `{ids}` |
 | GET | `/boards/{id}/export` | member | `?format=csv`, `json` or `zip` (with every file) |
 | GET | `/boards/{id}/analytics` | analytics.view | KPIs, `?days=7|30|90|180|365`. Time per person (`time.people`) lists only your own without time.view |
+| GET | `/boards/{id}/analytics/dashboard` | analytics.view | `{customized, board: [Item], mine: [Item], can_manage}`. `board` is the shared layout (the built-in one until someone arranges it); `mine` the caller's own charts |
+| PUT / DELETE | `/boards/{id}/analytics/dashboard` | analytics.manage | PUT `{items: [Item]}` (max 30) replaces the shared layout; DELETE goes back to the built-in one |
+| PUT | `/boards/{id}/analytics/dashboard/mine` | analytics.view | `{items: [Item]}` (max 20): the caller's own charts, seen only by them |
+| POST | `/boards/{id}/analytics/query` | analytics.view | `{spec: ChartSpec, days?}` → `{groups, splits, rows: [{k1, k2, value, n}], total_cards, multi, filters_dropped, filters_gone, time_others}`. See below |
 | GET, PUT | `/boards/{id}/share` | board.manage | the public read-only link: `{enabled?, comments?, files?, reset?}` |
 | GET | `/boards/{id}/ws` | member | live updates (WebSocket; browser session only) |
 | POST | `/boards/{id}/save-as-template` | may create boards | save the board's structure as a board template |
 | POST | `/import/preview` | may create boards | what a file would import (multipart `file`, optional `options`) |
 | POST | `/import` | may create boards | import a board from Trello, Wekan, Kanb (JSON/ZIP) or CSV |
+
+### Analytics dashboards and custom charts
+
+An **Item** is one chart on a dashboard: `{id, width: "half"|"full", builtin?, title?, spec?}`, with exactly one of
+`builtin` (a ready-made chart: `kpis`, `throughput`, `burnup`, `flow`, `forecast`, `columns`, `aging`, `people`,
+`per_person`, `scatter`, `time`, `labels`, `status_priority`, `stale`, `blocked`; each at most once) or `spec`.
+`id` is any string up to 40 characters, unique in the list.
+
+A **ChartSpec** describes a custom chart:
+
+| Field | Values |
+|---|---|
+| `measure` | `cards` (count), `estimate` (sum of estimates, minutes), `time` (time logged, minutes), `lead_time` (average days, finished cards) |
+| `set` | which cards, for `cards` / `estimate`: `open` (default), `created` or `finished` in the period, `all` (not archived) |
+| `group` | `column`, `status`, `label`, `assignee`, `owner`, `creator`, `priority`, the dates `created`, `finished`, `due`; for `time`: `person` (who logged it) and `logged` (when) instead of `creator` and the card dates |
+| `split` | optional second grouping (not a date, not the same as `group`) |
+| `bucket` | `day`, `week` (default, Monday start) or `month`, for date groupings |
+| `chart` | `bar`, `column`, `stacked` (needs `split`), `donut` (no split, not by label or assignee, not lead time), `line` (needs a date grouping), `table` |
+| `filters` | `{columns, statuses, labels, assignees: [uuid], priorities: [0-3]}`, up to 50 each |
+
+Labels and assignees are multi-valued: grouped by them, a card counts once for each (`multi: true`). Filter ids that
+don't belong to the board are ignored (`filters_dropped`); when none are left, nothing matches (`filters_gone`).
+Without `time.view`, time grouped or split by `person` shows only your own; everyone else's is one `null` key
+(`time_others: true`).
 
 ### Columns, labels, statuses, roles and members
 

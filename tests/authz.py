@@ -291,6 +291,10 @@ CASES = [
     Case("GET", B + "/archived-cards", "viewer"),
     Case("GET", B + "/analytics", "owner", note="the Editor role doesn't have View analytics"),
     Case("GET", B + "/analytics?days=365", "owner"),
+    Case("GET", B + "/analytics/dashboard", "owner"),
+    Case("PUT", B + "/analytics/dashboard/mine", "owner", body={"items": []}),
+    Case("POST", B + "/analytics/query", "owner", body={"spec": {"measure": "cards", "group": "column", "chart": "bar"}}),
+    Case("PUT", B + "/analytics/dashboard", "owner", body={"items": [{"id": "b-kpis", "width": "full", "builtin": "kpis"}]}),
     Case("GET", B + "/archived-lists", "viewer"),
     Case("GET", B + "/export?format=json", "viewer"),
     Case("GET", B + "/export?format=zip", "viewer"),
@@ -572,7 +576,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, tokens_flow):
+        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, tokens_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1268,6 +1272,100 @@ def time_perms_flow(w: World, f: dict):
     expect("and the timesheet says so", x.ok("GET", f"/cards/{card}/time")["can_estimate"] is False)
     o.ok("PATCH", f"/cards/{card2}", {"estimate_minutes": 60})
     x.ok("DELETE", f"/time/{mine}")
+    o.ok("PATCH", f"/boards/{board}/members/{x.id}", {"role_id": f["role_viewer"]})
+    o.ok("DELETE", f"/roles/{role}")
+    return n[0], problems
+
+
+def analytics_flow(w: World, f: dict):
+    """Customisable Analytics: the shared dashboard (analytics.manage), personal charts, and the chart query."""
+    expect, problems, n = checker("analytics")
+    o, x, out = w.people["owner"], w.extra, w.people["outsider"]
+    board, card, card2 = f["board"], f["card"], f["card2"]
+    d = o.ok("GET", f"/boards/{board}")
+    groups = dict((g, p) for g, p in d["permission_groups"])
+    expect("the role editor lists Manage analytics", "analytics.manage" in groups.get("board", []))
+    roles = {r["name"]: r for r in d["roles"]}
+    expect("Owner and Admin may arrange it, Editor may not", "analytics.manage" in roles["Owner"]["permissions"] and "analytics.manage" in roles["Admin"]["permissions"] and "analytics.manage" not in roles["Editor"]["permissions"])
+    base = f"/boards/{board}/analytics"
+    o.call("DELETE", base + "/dashboard")
+    dash = o.ok("GET", base + "/dashboard")
+    expect("a board starts with the built-in layout", dash["customized"] is False and len(dash["board"]) >= 15 and dash["mine"] == [] and dash["can_manage"] is True)
+
+    role = o.ok("POST", f"/boards/{board}/roles", {"name": "authz analytics " + secrets.token_hex(2), "permissions": ["analytics.view", "time.log"]})["id"]
+    if o.call("PATCH", f"/boards/{board}/members/{x.id}", {"role_id": role})[0] != 200:
+        o.ok("POST", f"/boards/{board}/members", {"user_id": x.id, "role_id": role})
+    xd = x.ok("GET", base + "/dashboard")
+    expect("View analytics alone can't arrange the board's dashboard", xd["can_manage"] is False)
+    custom = {"id": "c-1", "width": "half", "title": "By column", "spec": {"measure": "cards", "set": "open", "group": "column", "chart": "bar"}}
+    expect("so saving it is refused", x.call("PUT", base + "/dashboard", {"items": [custom]})[0] == 403)
+    expect("and so is resetting it", x.call("DELETE", base + "/dashboard")[0] == 403)
+    mine = {"id": "c-mine", "width": "full", "title": "Mine", "spec": {"measure": "cards", "set": "all", "group": "priority", "chart": "donut"}}
+    st, r = x.call("PUT", base + "/dashboard/mine", {"items": [mine]})
+    expect("but personal charts can be saved", st == 200 and [i["id"] for i in r["mine"]] == ["c-mine"])
+    expect("and only their owner sees them", o.ok("GET", base + "/dashboard")["mine"] == [] and len(x.ok("GET", base + "/dashboard")["mine"]) == 1)
+    st, r = o.call("PUT", base + "/dashboard", {"items": [{"id": "b-kpis", "width": "half", "builtin": "kpis"}, custom]})
+    expect("Manage analytics arranges the shared dashboard", st == 200 and r["customized"] is True)
+    xs = x.ok("GET", base + "/dashboard")
+    expect("everyone sees the shared one", [i["id"] for i in xs["board"]] == ["b-kpis", "c-1"])
+    expect("the number tiles are always full width", xs["board"][0]["width"] == "full")
+
+    def bad(label, items, who=o, path="/dashboard"):
+        st, _ = who.call("PUT", base + path, {"items": items})
+        expect(label, 400 <= st < 500)
+    k = {"id": "a", "width": "half", "builtin": "kpis"}
+    bad("the same ready-made chart twice is refused", [k, dict(k, id="b")])
+    bad("so is an unknown kind of chart", [{"id": "a", "width": "half", "builtin": "nope"}])
+    bad("an unknown measure", [{"id": "a", "width": "half", "spec": {"measure": "secrets", "group": "column", "chart": "bar"}}])
+    bad("a donut that would count cards twice", [{"id": "a", "width": "half", "spec": {"measure": "cards", "group": "label", "chart": "donut"}}])
+    bad("average lead times stacked into split bars", [{"id": "a", "width": "half", "spec": {"measure": "lead_time", "group": "column", "split": "label", "chart": "bar"}}])
+    bad("a line without a time axis", [{"id": "a", "width": "half", "spec": {"measure": "cards", "group": "column", "chart": "line"}}])
+    bad("time-only groupings for card counts", [{"id": "a", "width": "half", "spec": {"measure": "cards", "group": "person", "chart": "bar"}}])
+    bad("too many charts", [dict(custom, id=f"c{i}") for i in range(31)])
+    bad("too many personal charts", [dict(custom, id=f"c{i}") for i in range(21)], who=x, path="/dashboard/mine")
+    bad("both a ready-made chart and a spec", [dict(custom, builtin="kpis")])
+    bad("duplicate ids", [custom, custom])
+
+    q = lambda who, spec, days=90: who.call("POST", base + "/query", {"spec": spec, "days": days})
+    a = o.ok("GET", f"/boards/{board}/analytics?days=90")
+    st, r = q(o, {"measure": "cards", "set": "open", "group": "column", "chart": "bar"})
+    expect("the chart query answers", st == 200)
+    expect("open cards by column add up to the Open tile", st == 200 and round(sum(row["value"] for row in r["rows"])) == a["overview"]["open"])
+    expect("and name the columns", st == 200 and all(g.get("name") for g in r["groups"]))
+    st, r = q(o, {"measure": "cards", "set": "created", "group": "created", "bucket": "week", "chart": "line"}, days=30)
+    expect("a time axis covers the whole period", st == 200 and len(r["groups"]) >= 4)
+    expect("an editor without View analytics can't query", q(w.people["editor"], {"measure": "cards", "group": "column", "chart": "bar"})[0] == 403)
+    expect("nor can someone outside the board", q(out, {"measure": "cards", "group": "column", "chart": "bar"})[0] in (403, 404))
+    expect("a broken spec is refused", 400 <= q(o, {"measure": "cards", "group": "column"})[0] < 500)
+
+    # time per person follows time.view: without it, other people's time folds into one bucket
+    x.call("POST", "/me/timer/stop", {})
+    e1 = o.ok("POST", f"/cards/{card2}/time", {"minutes": 25, "note": "owner's"})["id"]
+    e2 = x.ok("POST", f"/cards/{card2}/time", {"minutes": 10, "note": "mine"})["id"]
+    spec = {"measure": "time", "group": "person", "chart": "bar"}
+    st, r = q(x, spec)
+    keys = {g["key"] for g in r["groups"]} if st == 200 else set()
+    expect("without time.view, time per person shows only your own", st == 200 and keys <= {x.id, None} and x.id in keys and o.id not in keys)
+    expect("the others are still counted together", st == 200 and r["time_others"] is True and any(row["k1"] is None and row["value"] >= 25 for row in r["rows"]))
+    st, r = q(x, {"measure": "time", "group": "column", "split": "person", "chart": "stacked"})
+    expect("also when split by person", st == 200 and o.id not in {g["key"] for g in (r["splits"] or [])})
+    st, r = q(o, spec)
+    expect("with time.view, everyone's", st == 200 and {x.id, o.id} <= {g["key"] for g in r["groups"]} and r["time_others"] is False)
+
+    # filters only ever use this board's own columns, statuses, labels
+    foreign = out.ok("POST", f"/boards/{f['x_board']}/labels", {"name": "authz foreign", "color": "#ef4444"})["id"]
+    st, r = q(o, {"measure": "cards", "set": "all", "group": "column", "chart": "bar", "filters": {"labels": [foreign]}})
+    expect("another board's label in a filter matches nothing", st == 200 and r["rows"] == [] and r["filters_gone"] is True)
+    st, r = q(o, {"measure": "cards", "set": "all", "group": "column", "chart": "bar", "filters": {"labels": [foreign], "priorities": [0, 1, 2, 3]}})
+    expect("and is dropped next to valid filters", st == 200 and r["filters_dropped"] is True and r["filters_gone"] is False and len(r["rows"]) > 0)
+    expect("a priority outside 0-3 is refused", q(o, {"measure": "cards", "group": "column", "chart": "bar", "filters": {"priorities": [9]}})[0] == 400)
+
+    st, r = o.call("DELETE", base + "/dashboard")
+    expect("resetting brings back the built-in layout", st == 200 and r["customized"] is False and len(r["board"]) >= 15)
+    expect("and leaves personal charts alone", len(x.ok("GET", base + "/dashboard")["mine"]) == 1)
+    x.ok("PUT", base + "/dashboard/mine", {"items": []})
+    o.ok("DELETE", f"/time/{e1}")
+    o.ok("DELETE", f"/time/{e2}")
     o.ok("PATCH", f"/boards/{board}/members/{x.id}", {"role_id": f["role_viewer"]})
     o.ok("DELETE", f"/roles/{role}")
     return n[0], problems

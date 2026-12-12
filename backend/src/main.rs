@@ -8,6 +8,7 @@ mod agenda;
 mod bins;
 mod admin_tools;
 mod analytics;
+mod analytics_custom;
 mod audit;
 mod auth;
 mod avatars;
@@ -434,6 +435,12 @@ async fn serve(db: PgPool, config: Config) -> anyhow::Result<()> {
         .route("/boards/{id}/save-as-template", post(board_templates::from_board))
         .route("/boards/{id}/export", get(export::export_board))
         .route("/boards/{id}/analytics", get(analytics::board))
+        .route(
+            "/boards/{id}/analytics/dashboard",
+            get(analytics_custom::get_dashboard).put(analytics_custom::put_dashboard).delete(analytics_custom::reset_dashboard),
+        )
+        .route("/boards/{id}/analytics/dashboard/mine", put(analytics_custom::put_mine))
+        .route("/boards/{id}/analytics/query", post(analytics_custom::query))
         .route("/boards/{id}/share", get(public::get_share).put(public::save_share))
         .route("/public/{token}", get(public::board))
         .route("/public/{token}/cards/{id}", get(public::card))

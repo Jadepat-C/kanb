@@ -134,6 +134,11 @@ def check(path: str) -> int:
     expect("every role may still see time entries", bool(roles) and all("time.view" in p for p in roles.values()), roles)
     expect("editors may still set estimates", "time.estimate" in roles.get("Editor", []) and "time.manage" not in roles.get("Editor", []), roles.get("Editor"))
     expect("admins may still fix anyone's time", "time.manage" in roles.get("Admin", []), roles.get("Admin"))
+    # customisable Analytics: roles that manage the board may arrange its dashboard, boards keep the built-in one
+    expect("owners and admins may arrange the analytics dashboard", all("analytics.manage" in roles.get(r, []) for r in ("Owner", "Admin")), roles)
+    expect("editors may not", "analytics.manage" not in roles.get("Editor", []), roles.get("Editor"))
+    st, dash = admin.call("GET", f"/boards/{s['board']}/analytics/dashboard")
+    expect("boards keep the built-in analytics layout", st == 200 and isinstance(dash, dict) and dash.get("customized") is False and len(dash.get("board", [])) >= 15, st)
     st, tl = admin.call("GET", f"/cards/{s['card']}/timeline")
     expect("comment kept", st == 200 and s["comment"] in json.dumps(tl), st)
     try:

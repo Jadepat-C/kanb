@@ -18,6 +18,8 @@ It works in English and Thai, in light and dark, and on phones, tablets and desk
   and Details tabs.
 - **Views:** board, swimlanes, calendar, Gantt chart, analytics, a calendar across all your boards, and My day: what
   you need to do today across every board.
+- **Analytics:** throughput, lead and cycle time, burn-up, due dates ahead and workload, on a dashboard you can
+  arrange, with a chart builder for your own charts.
 - **Working together:** live updates, @mentions, watching cards, notifications in the app, by email, in the browser or
   to Discord, Slack, Teams, LINE and more; public read-only links; templates and recurring cards.
 - **Time tracking:** a timer or time entered by hand, estimates, and a timesheet per card.
