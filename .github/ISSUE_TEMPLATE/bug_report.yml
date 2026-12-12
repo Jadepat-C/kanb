@@ -1,0 +1,55 @@
+name: Bug report
+description: Something in Kanb doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Security problems:** please use [private reporting](https://github.com/Jadepat-C/kanb/security/advisories/new) instead of this form.
+  - type: input
+    id: version
+    attributes:
+      label: Kanb version
+      description: Admin → System shows it, or use the image tag you run.
+      placeholder: "0.5.7"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, step by step, and what went wrong. Screenshots help.
+      placeholder: |
+        1. Open a board, choose Analytics
+        2. Click …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      multiple: true
+      options:
+        - Desktop browser
+        - Phone or tablet
+        - Installed app (PWA)
+        - API
+        - Server / Docker
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: "Safari on iPhone 15, Chrome 140 on Windows…"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from `docker compose logs app` or the browser console. Remove passwords, tokens and email addresses first.
+      render: text
