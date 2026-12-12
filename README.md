@@ -68,9 +68,15 @@ Everything about running and changing Kanb is on the **[wiki](https://github.com
 
 ## Security
 
-Found a security problem? Open a GitHub issue, or if the details could put existing installs at risk, contact the
-maintainer through their GitHub profile first. How Kanb protects accounts, files and data is described on the
+Found a security problem? Please report it privately through
+[GitHub's private reporting](https://github.com/Jadepat-C/kanb/security/advisories/new), not in a public issue; see
+the [security policy](SECURITY.md). How Kanb protects accounts, files and data is described on the
 [Security](https://github.com/Jadepat-C/kanb/wiki/Security) page.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
