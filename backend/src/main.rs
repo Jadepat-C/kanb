@@ -30,6 +30,7 @@ mod realtime;
 mod recurring;
 mod import_files;
 mod rekey;
+mod recent;
 mod search;
 mod board_contacts;
 mod board_templates;
@@ -484,6 +485,8 @@ async fn serve(db: PgPool, config: Config) -> anyhow::Result<()> {
         .route("/files/{id}", get(files::download))
         .route("/attachments/{id}", axum::routing::delete(files::delete_attachment))
         .route("/search", get(search::search))
+        .route("/recent", get(recent::list))
+        .route("/cards/{id}/view", post(recent::record))
         .route("/notifications", get(notify::list))
         .route("/notifications/read", post(notify::mark_read))
         .route("/notifications/clear", post(notify::clear))

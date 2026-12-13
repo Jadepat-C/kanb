@@ -36,6 +36,7 @@ import { Column } from '../components/Column'
 import { toast, toastActivity, toastError } from '../components/toast'
 import { Avatar, Button, Input, Menu, MenuContent, MenuItem, MenuTrigger, Popover, Spinner } from '../components/ui'
 import { api } from '../lib/api'
+import { useRecent } from '../components/RecentCards'
 import { useMe } from '../lib/auth'
 import { groupCards, useBoard, useBoardSocket, type ChangeEvent, type Viewer } from '../lib/board'
 import { errorText } from '../lib/i18n'
@@ -148,6 +149,9 @@ export function BoardPage() {
 
   // filters
   const [text, setText] = useState('')
+  const [searchFocus, setSearchFocus] = useState(false)
+  // with the filter box focused and empty: the 5 cards I opened last on this board
+  const recent = useRecent(boardId, searchFocus && !text.trim())
   const [mine, setMine] = useState(false)
   const [labelFilter, setLabelFilter] = useState<string[]>([])
   const [statusFilter, setStatusFilter] = useState<string[]>([]) // status ids; '' = no status
@@ -391,7 +395,39 @@ export function BoardPage() {
           <>
         <div className="relative w-full max-w-[220px] md:w-52 md:min-w-[120px] md:shrink">
           <Search size={14} className="absolute left-2.5 top-2.5 text-muted" />
-          <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('search.filterCards')} className="h-8 pl-8" />
+          <Input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onFocus={() => setSearchFocus(true)}
+            onBlur={() => setSearchFocus(false)}
+            onKeyDown={(e) => e.key === 'Escape' && e.currentTarget.blur()}
+            placeholder={t('search.filterCards')}
+            className="h-8 pl-8"
+          />
+          {searchFocus && !text.trim() && recent.data && recent.data.length > 0 && (
+            // onMouseDown keeps the box focused until the click lands
+            <div
+              data-testid="recent-cards"
+              onMouseDown={(e) => e.preventDefault()}
+              className="absolute left-0 top-9 z-30 w-72 rounded-md border border-line bg-surface p-1 shadow-lg max-md:fixed max-md:inset-x-3 max-md:top-auto max-md:w-auto"
+            >
+              <div className="px-2 py-1 text-xs text-muted">{t('search.recent')}</div>
+              {recent.data.map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => {
+                    openCardId(c.id)
+                    ;(document.activeElement as HTMLElement | null)?.blur()
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-surface-2"
+                >
+                  <span className="shrink-0 text-xs text-muted">#{c.number}</span>
+                  <span className="min-w-0 flex-1 truncate">{c.title}</span>
+                  <span className="max-w-[6rem] shrink-0 truncate text-xs text-muted">{c.list_name}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <Popover
           trigger={

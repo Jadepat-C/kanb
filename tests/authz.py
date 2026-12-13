@@ -322,6 +322,7 @@ CASES = [
     # cards
     Case("POST", "/lists/{list}/cards", "editor", {"title": "made", "description": ""}),
     Case("GET", "/cards/{card}", "viewer"),
+    Case("POST", "/cards/{card}/view", "viewer", note="remember I opened it (Recent cards)"),
     Case("PATCH", "/cards/{card}", "editor", {"title": "{secret_title}"}),
     Case("PATCH", "/cards/{card}", "editor", {"due_at": "2030-01-16T09:00:00Z"}, note="dates"),
     Case("PATCH", "/cards/{card}", "editor", {"status_id": "{status}"}, note="status"),
@@ -576,7 +577,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, tokens_flow):
+        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, tokens_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1908,6 +1909,63 @@ def admin_boards_flow(w: World, f: dict):
     expect("the admin still isn't a member", a.id not in {m["user_id"] for m in a.ok("GET", f"/boards/{b}")["members"]})
     a.ok("DELETE", f"/boards/{b}/permanent")
     expect("deleting it is logged", "board_deleted" in kinds())
+    return n[0], problems
+
+
+def recent_flow(w: World, f: dict):
+    """Recent cards: recorded when a card is opened, newest first, only what you can still see."""
+    expect, problems, n = checker("recent cards")
+    o, e, x = w.people["owner"], w.people["editor"], w.people["outsider"]
+    A = o.ok("POST", "/boards", {"name": "authz recent A " + RUN, "description": "", "lists": ["L"]})
+    B = o.ok("POST", "/boards", {"name": "authz recent B " + RUN, "description": "", "lists": ["L"]})
+    DA, DB = o.ok("GET", f"/boards/{A['id']}"), o.ok("GET", f"/boards/{B['id']}")
+    la, lb = DA["lists"][0]["id"], DB["lists"][0]["id"]
+    role = next(r["id"] for r in DA["roles"] if r["name"] == "Editor")
+    o.ok("POST", f"/boards/{A['id']}/members", {"user_id": e.id, "role_id": role})
+    ca = [o.ok("POST", f"/lists/{la}/cards", {"title": f"authz a{i}"})["id"] for i in range(7)]
+    cb = o.ok("POST", f"/lists/{lb}/cards", {"title": "authz b0"})["id"]
+    recent = lambda who, q="": who.ok("GET", "/recent" + q)
+    # the permission matrix above already opened a few cards as these people, so look at this flow's boards only
+    expect("nothing opened yet on this board: empty", recent(e, f"?board_id={A['id']}") == [])
+    for cid in ca:
+        e.ok("POST", f"/cards/{cid}/view")
+    r = recent(e, f"?board_id={A['id']}")
+    expect("5 by default, newest first", [c["id"] for c in r] == ca[::-1][:5])
+    expect("the all-boards list starts with the same cards", [c["id"] for c in recent(e)] == ca[::-1][:5])
+    expect("each says its board and column", r[0]["board_id"] == A["id"] and r[0]["list_name"] == "L" and r[0]["number"] >= 1 and "board_color" in r[0])
+    expect("limit is respected and capped at 10", len(recent(e, "?limit=2")) == 2 and len(recent(e, f"?board_id={A['id']}&limit=99")) == 7 and len(recent(e, "?limit=99")) <= 10)
+    e.ok("POST", f"/cards/{ca[0]}/view")
+    rr = recent(e, f"?board_id={A['id']}&limit=10")
+    expect("opening a card again moves it to the top, once", [c["id"] for c in rr][:2] == [ca[0], ca[6]] and len({c["id"] for c in rr}) == 7)
+    expect("other people's lists are separate", recent(o, f"?board_id={A['id']}") == [] and recent(x, f"?board_id={A['id']}") == [])
+    expect("an outsider can't record a card they can't read", x.call("POST", f"/cards/{ca[0]}/view")[0] in (403, 404) and recent(x, f"?board_id={A['id']}") == [])
+    expect("an unknown card is 404", e.call("POST", "/cards/00000000-0000-0000-0000-000000000000/view")[0] == 404)
+    expect("signing in is needed", Client("anon").call("GET", "/recent")[0] == 401 and Client("anon").call("POST", f"/cards/{ca[0]}/view")[0] == 401)
+    # per board
+    o.ok("POST", f"/cards/{cb}/view")
+    o.ok("POST", f"/cards/{ca[1]}/view")
+    expect("a board's list holds only its own cards", [c["id"] for c in recent(o, f"?board_id={B['id']}")] == [cb] and [c["id"] for c in recent(o, f"?board_id={A['id']}")] == [ca[1]])
+    expect("all boards together, newest first", [c["id"] for c in recent(o)][:2] == [ca[1], cb])
+    expect("asking for a board you can't see gives nothing", recent(x, f"?board_id={A['id']}") == [] and recent(e, f"?board_id={B['id']}") == [])
+    # what disappears
+    o.ok("POST", f"/cards/{ca[2]}/view")
+    o.ok("DELETE", f"/cards/{ca[2]}")  # archive
+    expect("an archived card drops out", ca[2] not in [c["id"] for c in recent(o, "?limit=10")])
+    e.ok("POST", f"/cards/{ca[3]}/view")
+    o.ok("DELETE", f"/boards/{A['id']}/members/{e.id}")
+    expect("leaving the board hides its cards", not any(c["board_id"] == A["id"] for c in recent(e, "?limit=10")) and recent(e, f"?board_id={A['id']}") == [])
+    o.ok("POST", f"/boards/{A['id']}/members", {"user_id": e.id, "role_id": role})
+    expect("and back again they return", ca[3] in [c["id"] for c in recent(e, f"?board_id={A['id']}&limit=10")])
+    # only the latest 50 are kept
+    big = o.ok("POST", "/boards", {"name": "authz recent C " + RUN, "description": "", "lists": ["L"]})
+    lc = o.ok("GET", f"/boards/{big['id']}")["lists"][0]["id"]
+    many = [o.ok("POST", f"/lists/{lc}/cards", {"title": f"authz c{i}"})["id"] for i in range(55)]
+    for cid in many:
+        o.ok("POST", f"/cards/{cid}/view")
+    expect("only the latest 50 are kept", len(recent(o, f"?board_id={big['id']}&limit=10")) == 10 and many[0] not in [c["id"] for c in recent(o, f"?board_id={big['id']}&limit=10")])
+    for bid in (A["id"], B["id"], big["id"]):
+        o.ok("DELETE", f"/boards/{bid}")
+        o.ok("DELETE", f"/boards/{bid}/permanent")
     return n[0], problems
 
 
