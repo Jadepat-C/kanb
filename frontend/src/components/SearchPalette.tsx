@@ -5,7 +5,9 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { api } from '../lib/api'
+import { fmtRelative } from '../lib/prefs'
 import type { SearchResult } from '../lib/types'
+import { useRecent } from './RecentCards'
 import { Dialog } from './ui'
 
 function useDebounced<T>(v: T, ms: number) {
@@ -31,7 +33,10 @@ export function SearchPalette() {
       if (e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('.cm-editor')) return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        setOpen((o) => !o)
+        setOpen((o) => {
+          if (o) setQ('')
+          return !o
+        })
       }
     }
     window.addEventListener('keydown', h)
@@ -44,6 +49,11 @@ export function SearchPalette() {
     enabled: open && dq.length > 0,
     placeholderData: (p) => p,
   })
+
+  // placeholderData keeps the previous results; they belong to a typed query only
+  const shown = dq ? data : undefined
+  // with nothing typed: the cards I opened last, across every board
+  const recent = useRecent(undefined, open && dq.length === 0)
 
   const go = (path: string) => {
     setOpen(false)
@@ -61,7 +71,15 @@ export function SearchPalette() {
         <span className="truncate">{t('search.placeholder')}</span>
         <kbd className="ml-auto hidden rounded border border-line px-1.5 text-[10px] sm:inline">Ctrl K</kbd>
       </button>
-      <Dialog open={open} onOpenChange={setOpen} wide>
+      {/* closing clears what was typed, so opening it again starts from the recent cards */}
+      <Dialog
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o)
+          if (!o) setQ('')
+        }}
+        wide
+      >
         <Command shouldFilter={false} className="flex flex-col" label={t('search.hint')}>
           <div className="flex items-center gap-2 border-b border-line px-4">
             <Search size={18} className="text-muted" />
@@ -75,12 +93,32 @@ export function SearchPalette() {
             {isFetching && <span className="text-xs text-muted">…</span>}
           </div>
           <Command.List className="max-h-[60dvh] overflow-y-auto p-2">
-            {dq && data && data.boards.length === 0 && data.cards.length === 0 && (
+            {shown && shown.boards.length === 0 && shown.cards.length === 0 && (
               <Command.Empty className="p-6 text-center text-sm text-muted">{t('search.noResults')}</Command.Empty>
             )}
-            {data && data.boards.length > 0 && (
+            {!dq && recent.data && recent.data.length > 0 && (
+              <Command.Group heading={t('search.recent')} className="text-xs text-muted [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1">
+                {recent.data.map((c) => (
+                  <Command.Item
+                    key={c.id}
+                    value={`r-${c.id}`}
+                    onSelect={() => go(`/b/${c.board_id}?card=${c.id}`)}
+                    className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-[var(--text)]"
+                  >
+                    <span className="text-xs text-muted">#{c.number}</span>
+                    <span className="min-w-0 truncate font-medium">{c.title}</span>
+                    <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted">
+                      <span className="h-2 w-2 rounded-sm" style={{ background: c.board_color }} />
+                      <span className="max-w-[10rem] truncate">{c.board_name}</span>
+                      <span className="max-sm:hidden">· {fmtRelative(c.viewed_at)}</span>
+                    </span>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
+            {shown && shown.boards.length > 0 && (
               <Command.Group heading={t('search.boards')} className="mb-2 text-xs text-muted [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1">
-                {data.boards.map((b) => (
+                {shown.boards.map((b) => (
                   <Command.Item
                     key={b.id}
                     value={`b-${b.id}`}
@@ -93,9 +131,9 @@ export function SearchPalette() {
                 ))}
               </Command.Group>
             )}
-            {data && data.cards.length > 0 && (
+            {shown && shown.cards.length > 0 && (
               <Command.Group heading={t('search.cards')} className="text-xs text-muted [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1">
-                {data.cards.map((c) => (
+                {shown.cards.map((c) => (
                   <Command.Item
                     key={c.id}
                     value={`c-${c.id}`}

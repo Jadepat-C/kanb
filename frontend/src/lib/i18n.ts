@@ -23,7 +23,7 @@ const en = {
   theme: { light: 'Light', dark: 'Dark', system: 'System' },
   search: {
     placeholder: 'Search boards and cards…', hint: 'Search everything', noResults: 'No results', boards: 'Boards', cards: 'Cards',
-    filterCards: 'Filter cards…', filterBoards: 'Filter boards…',
+    filterCards: 'Filter cards…', filterBoards: 'Filter boards…', recent: 'Recent',
   },
   myday: {
     title: 'My day', overdue: 'Overdue', today: 'Due today', started: 'Started', upcoming_one: 'Next {{count}} day', upcoming_other: 'Next {{count}} days',
@@ -810,7 +810,7 @@ const th: Dict = {
   theme: { light: 'สว่าง', dark: 'มืด', system: 'ตามระบบ' },
   search: {
     placeholder: 'ค้นหาบอร์ดและการ์ด…', hint: 'ค้นหาทั้งหมด', noResults: 'ไม่พบผลลัพธ์', boards: 'บอร์ด', cards: 'การ์ด',
-    filterCards: 'กรองการ์ด…', filterBoards: 'กรองบอร์ด…',
+    filterCards: 'กรองการ์ด…', filterBoards: 'กรองบอร์ด…', recent: 'เปิดล่าสุด',
   },
   myday: {
     title: 'งานของฉันวันนี้', overdue: 'เลยกำหนด', today: 'ครบกำหนดวันนี้', started: 'เริ่มแล้ว', upcoming_one: '{{count}} วันข้างหน้า', upcoming_other: '{{count}} วันข้างหน้า',

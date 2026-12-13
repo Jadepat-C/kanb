@@ -152,6 +152,14 @@ export function CardModal({
     }
   }
   useEffect(() => () => onEditingChange?.(false), [onEditingChange])
+  // remember that I opened this card (feeds the "Recent" lists); archived cards aren't listed, so they aren't recorded
+  useEffect(() => {
+    if (archived) return
+    api
+      .post(`/cards/${cardId}/view`)
+      .then(() => qc.invalidateQueries({ queryKey: ['recent'] }))
+      .catch(() => {})
+  }, [cardId, archived, qc])
 
   return (
     <RDialog.Root open onOpenChange={(o) => !o && onClose()}>

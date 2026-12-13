@@ -7,6 +7,16 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
+## 0.5.8 (2026-12-13)
+
+### Added
+- **Recent cards.** Kanb remembers the cards you opened last, on your account, so the list follows you to every
+  device. Press **Ctrl+K** (or click the search box at the top) and, before you type anything, the **5 cards you
+  opened last, across all boards** are listed; pick one to jump straight to it. On a board, clicking the **filter
+  box** shows the **5 cards you opened last on that board**. Cards that were archived, or on a board you've left,
+  never show up. Only the latest 50 are kept. New `GET /recent` and `POST /cards/{id}/view` endpoints (see
+  `docs/api.md`); database migration `0045_card_views.sql`.
+
 ## 0.5.7 (2026-12-12)
 
 ### Added
