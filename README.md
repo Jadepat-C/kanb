@@ -17,7 +17,7 @@ It works in English and Thai, in light and dark, and on phones, tablets and desk
   comments, labels, assignees, priority, dates, custom statuses and dependencies. Each card has Activity, Timesheet
   and Details tabs.
 - **Views:** board, swimlanes, calendar, Gantt chart, analytics, a calendar across all your boards, and My day: what
-  you need to do today across every board.
+  you need to do today across every board. Search (Ctrl+K) starts with the cards you opened last.
 - **Analytics:** throughput, lead and cycle time, burn-up, due dates ahead and workload, on a dashboard you can
   arrange, with a chart builder for your own charts.
 - **Working together:** live updates, @mentions, watching cards, notifications in the app, by email, in the browser or
