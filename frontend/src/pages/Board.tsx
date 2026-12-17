@@ -43,6 +43,7 @@ import { errorText } from '../lib/i18n'
 import type { BoardDetail, CardSummary } from '../lib/types'
 import { avatarUrl, label } from '../lib/user'
 import { PersonHover } from '../components/PersonCard'
+import { PeopleFilter } from '../components/PeopleFilter'
 
 type Columns = Record<string, string[]>
 
@@ -153,17 +154,19 @@ export function BoardPage() {
   // with the filter box focused and empty: the 5 cards I opened last on this board
   const recent = useRecent(boardId, searchFocus && !text.trim())
   const [mine, setMine] = useState(false)
+  const [people, setPeople] = useState<string[]>([]) // user ids; a card matches when one of them is assigned or owns it
   const [labelFilter, setLabelFilter] = useState<string[]>([])
   const [statusFilter, setStatusFilter] = useState<string[]>([]) // status ids; '' = no status
   const [minPriority, setMinPriority] = useState(0) // 0 = any, -1 = no stars
   const [due, setDue] = useState<DueFilter>('any')
-  const extraFilters = statusFilter.length + (minPriority !== 0 ? 1 : 0) + (due !== 'any' ? 1 : 0)
+  const extraFilters = people.length + statusFilter.length + (minPriority !== 0 ? 1 : 0) + (due !== 'any' ? 1 : 0)
   const filtering = !!text.trim() || mine || labelFilter.length > 0 || extraFilters > 0
   // everything in the Filters popover (the search box shows itself)
   const filterCount = extraFilters + (mine ? 1 : 0) + labelFilter.length
   const clearFilters = () => {
     setText('')
     setMine(false)
+    setPeople([])
     setLabelFilter([])
     setStatusFilter([])
     setMinPriority(0)
@@ -178,6 +181,7 @@ export function BoardPage() {
     const q = text.trim().toLowerCase().replace(/^#/, '')
     const match = (c: CardSummary) => {
       if (mine && !c.assignee_ids.includes(me?.id ?? '')) return false
+      if (people.length && !people.some((u) => c.owner_id === u || c.assignee_ids.includes(u))) return false
       if (labelFilter.length && !labelFilter.some((l) => c.label_ids.includes(l))) return false
       if (statusFilter.length && !statusFilter.includes(c.status_id ?? '')) return false
       if (minPriority === -1 ? c.priority !== 0 : c.priority < minPriority) return false
@@ -197,7 +201,7 @@ export function BoardPage() {
     const out: Columns = {}
     for (const l of data?.lists ?? []) out[l.id] = (full[l.id] ?? []).filter((id) => match(cardsById.get(id)!))
     return out
-  }, [data, full, text, mine, labelFilter, statusFilter, minPriority, due, me, cardsById, b.labels, b.members])
+  }, [data, full, text, mine, people, labelFilter, statusFilter, minPriority, due, me, cardsById, b.labels, b.members])
 
   // drag state: while dragging (and until the server confirms) we render from `override`
   const [override, setOverride] = useState<Columns | null>(null)
@@ -442,6 +446,7 @@ export function BoardPage() {
               <Chip active={mine} onClick={() => setMine(!mine)}>
                 <User size={12} /> {t('board.onlyMine')}
               </Chip>
+              <PeopleFilter boardId={boardId} members={data.members} selected={people} onChange={setPeople} />
             </FilterGroup>
             {data.labels.length > 0 && (
               <FilterGroup title={t('board.labels')}>
@@ -683,7 +688,7 @@ export function BoardPage() {
           setListOverride(null)
         }}
       >
-        <div className="scroll-thin flex min-h-0 flex-1 items-start gap-3 overflow-x-auto p-4">
+        <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto p-4">
           <SortableContext items={listOrder.map((id) => `list:${id}`)} strategy={horizontalListSortingStrategy}>
             {listOrder.map((id) => {
               const list = listsById.get(id)

@@ -68,7 +68,12 @@ function TileBody({ card, b }: { card: CardSummary; b: BoardHelpers }) {
       )}
       <div className="flex items-start gap-1.5">
         <span className="min-w-0 flex-1 text-sm leading-snug [overflow-wrap:anywhere]">{card.title}</span>
-        {status && <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: status.color }} title={status.name} />}
+        {/* same width as an avatar (20px), so the dot sits on the avatar's centre line instead of its right edge */}
+        {status && (
+          <span className="flex h-[1.375rem] w-5 shrink-0 items-center justify-center" title={status.name}>
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: status.color }} />
+          </span>
+        )}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted">
         <span>#{card.number}</span>
@@ -130,7 +135,7 @@ function TileBody({ card, b }: { card: CardSummary; b: BoardHelpers }) {
         )}
         <span className="ml-auto flex items-center gap-1">
           {card.owner_id && !card.assignee_ids.slice(0, 4).includes(card.owner_id) && <CardOwner id={card.owner_id} b={b} />}
-          <span className="flex -space-x-1.5">
+          {card.assignee_ids.length > 0 && <span className="flex -space-x-1.5">
             {card.assignee_ids.slice(0, 4).map((id) => {
               const m = b.members.get(id)
               if (id === card.owner_id) return <CardOwner key={id} id={id} b={b} />
@@ -140,7 +145,7 @@ function TileBody({ card, b }: { card: CardSummary; b: BoardHelpers }) {
                 </PersonHover>
               ) : null
             })}
-          </span>
+          </span>}
         </span>
       </div>
     </>
