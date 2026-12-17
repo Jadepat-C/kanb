@@ -4,7 +4,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Archive, ArrowDownUp, Trash, CircleDot, LayoutTemplate, ChevronsLeftRight, ChevronsRightLeft, Gauge, GripVertical, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../lib/api'
 import type { BoardHelpers, Viewer } from '../lib/board'
@@ -38,6 +38,27 @@ export function Column({
   const canManage = b.can('lists.edit')
   const sortable = useSortable({ id: `list:${list.id}`, data: { type: 'list' }, disabled: !canManage })
   const drop = useDroppable({ id: `drop:${list.id}`, data: { type: 'drop', listId: list.id } })
+  // Width of the card list's scrollbar (0 while it doesn't scroll). The status bar above gets the same right padding, so
+  // when a scrollbar appears the cards and the bar shrink together and keep the same edges.
+  const listEl = useRef<HTMLDivElement | null>(null)
+  const [sbWidth, setSbWidth] = useState(0)
+  const setListRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      listEl.current = el
+      drop.setNodeRef(el)
+    },
+    [drop.setNodeRef], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  useLayoutEffect(() => {
+    const el = listEl.current
+    if (!el) return
+    const measure = () => setSbWidth(el.offsetWidth - el.clientWidth)
+    measure()
+    // the content box shrinks when the scrollbar appears and grows when it goes away
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   const [adding, setAdding] = useState<null | 'top' | 'bottom'>(null)
   const [renaming, setRenaming] = useState(false)
   const openBottom = useCallback(() => setAdding('bottom'), [])
@@ -209,17 +230,19 @@ export function Column({
         </div>
         {/* Odoo-style status progress bar */}
         {cards.length > 0 && (
-          <div className="mx-1 mt-2 flex h-1 overflow-hidden rounded-full bg-black/5 dark:bg-white/10">
-            {bar.map((s) =>
-              s.n ? <div key={s.key} title={`${s.name}: ${s.n}`} style={{ width: `${(s.n / cards.length) * 100}%`, background: s.color }} /> : null,
-            )}
+          <div className="mt-2" style={{ paddingRight: sbWidth }}>
+            <div className="flex h-1 overflow-hidden rounded-full bg-black/5 dark:bg-white/10">
+              {bar.map((s) =>
+                s.n ? <div key={s.key} title={`${s.name}: ${s.n}`} style={{ width: `${(s.n / cards.length) * 100}%`, background: s.color }} /> : null,
+              )}
+            </div>
           </div>
         )}
       </div>
 
       <div
-        ref={drop.setNodeRef}
-        className={clsx('scroll-thin flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto p-2', drop.isOver && 'rounded-lg bg-accent/5')}
+        ref={setListRef}
+        className={clsx('flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto p-2', drop.isOver && 'rounded-lg bg-accent/5')}
       >
         {adding === 'top' && <QuickAdd listId={list.id} boardId={boardId} at="top" onDone={() => setAdding(null)} />}
         <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>

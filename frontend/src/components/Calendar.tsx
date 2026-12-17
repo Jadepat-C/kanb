@@ -443,7 +443,7 @@ function Unscheduled({ items, onOpen, draggable, itemMenu }: { items: CalItem[];
         {t('calendar.unscheduled')} <span className="font-normal text-muted">{items.length}</span>
       </div>
       <p className="mb-2 px-1 text-[11px] text-muted">{t('calendar.dragHint')}</p>
-      <div className="scroll-thin flex min-h-0 flex-col gap-1 overflow-y-auto">
+      <div className="flex min-h-0 flex-col gap-1 overflow-y-auto">
         {items.map((i) => (
           <DraggableChip key={i.id} item={i} onOpen={onOpen} draggable={draggable && i.canMove} itemMenu={itemMenu} />
         ))}

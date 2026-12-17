@@ -404,7 +404,7 @@ export function Swimlanes({
       onDragEnd={onDragEnd}
       onDragCancel={() => (setActive(null), setOverride(null))}
     >
-      <div className="scroll-thin min-h-0 flex-1 overflow-auto p-4 pt-0">
+      <div className="min-h-0 flex-1 overflow-auto p-4 pt-0">
         <div className="w-max min-w-full">
           {/* the columns, once, above every lane */}
           <div className="sticky top-0 z-20 flex gap-3 bg-[var(--bg)] pb-2 pt-4">

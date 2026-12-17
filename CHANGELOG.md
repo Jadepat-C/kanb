@@ -7,6 +7,22 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
+## 0.5.9 (2026-12-17)
+
+### Added
+- **Filter by person.** Filters → Whose cards has a search box for people on the board. Pick one or more and the board
+  shows the cards where any of them is assigned **or** the owner. The last 5 people you picked on a board are offered
+  again when you click the empty box (kept in your browser, per board).
+
+### Changed
+- **Scrollbars** have a new look everywhere: a slim rounded thumb that thickens under the pointer, in the theme's colours.
+- **Cards:** the status dot now sits on the centre line of the avatar below it, not on its right edge.
+
+### Fixed
+- In a column with a scrollbar, the status bar at the top now shrinks with the cards, so both always have the same edges
+  (columns without a scrollbar are unchanged).
+- A card with an owner but no assignee now has its avatar on the same centre line as the status dot.
+
 ## 0.5.8 (2026-12-13)
 
 ### Added

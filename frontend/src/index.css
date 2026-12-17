@@ -261,9 +261,41 @@ body {
   cursor: pointer;
 }
 
-/* thin scrollbars on the board */
-.scroll-thin {
-  scrollbar-width: thin;
+/* Scrollbars: a slim rounded thumb on a transparent track that thickens on hover. Chromium and Safari use the
+   ::-webkit-scrollbar parts; Firefox (and anything else without them) gets the standard properties. Setting both
+   would make Chromium ignore the custom parts, hence the @supports split. */
+:root {
+  --sb-thumb: color-mix(in srgb, var(--muted) 38%, transparent);
+  --sb-thumb-hover: color-mix(in srgb, var(--muted) 70%, transparent);
+}
+@supports selector(::-webkit-scrollbar) {
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--sb-thumb);
+    border: 3px solid transparent; /* the transparent border + clip leaves a 6px pill inside the 12px lane */
+    background-clip: content-box;
+    border-radius: 999px;
+    transition: background-color 0.15s;
+  }
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background: var(--sb-thumb-hover);
+    background-clip: content-box;
+    border-width: 2px; /* 8px pill under the pointer */
+  }
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb-thumb) transparent;
+  }
 }
 
 /* cmdk */
