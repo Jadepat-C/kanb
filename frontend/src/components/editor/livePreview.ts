@@ -10,25 +10,31 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 class CheckboxWidget extends WidgetType {
   readonly checked: boolean
   readonly pos: number
-  constructor(checked: boolean, pos: number) {
+  /** can't be ticked (viewers). Read from the editor's state, so it follows permission changes. */
+  readonly locked: boolean
+  constructor(checked: boolean, pos: number, locked: boolean) {
     super()
     this.checked = checked
     this.pos = pos
+    this.locked = locked
   }
   eq(o: CheckboxWidget) {
-    return o.checked === this.checked && o.pos === this.pos
+    return o.checked === this.checked && o.pos === this.pos && o.locked === this.locked
   }
   toDOM(view: EditorView) {
     const el = document.createElement('input')
     el.type = 'checkbox'
     el.checked = this.checked
     el.className = 'cm-lp-task'
-    const ro = view.state.readOnly || !view.contentDOM.isContentEditable
-    el.disabled = ro && !view.state.facet(taskToggleWhenReadOnly)
+    el.disabled = this.locked
     el.addEventListener('mousedown', (e) => e.preventDefault())
     el.addEventListener('click', (e) => {
       e.preventDefault()
-      if (el.disabled) return
+      // a tick is not a click into the text: don't let it reach the editor's "click to focus" (which would show the
+      // line's raw Markdown) and don't move the cursor
+      e.stopPropagation()
+      // asked again now: the state may have changed since the box was drawn
+      if (view.state.readOnly && !view.state.facet(taskToggleWhenReadOnly)) return
       view.dispatch({ changes: { from: this.pos + 1, to: this.pos + 2, insert: this.checked ? ' ' : 'x' } })
     })
     return el
@@ -222,7 +228,7 @@ function build(view: EditorView): DecorationSet {
           case 'TaskMarker': {
             const checked = /\[[xX]\]/.test(state.sliceDoc(node.from, node.to))
             if (!touches(node.from, node.to)) {
-              out.push(Decoration.replace({ widget: new CheckboxWidget(checked, node.from) }).range(node.from, node.to))
+              out.push(Decoration.replace({ widget: new CheckboxWidget(checked, node.from, state.readOnly && !state.facet(taskToggleWhenReadOnly)) }).range(node.from, node.to))
             }
             if (checked) {
               const l = state.doc.lineAt(node.from)

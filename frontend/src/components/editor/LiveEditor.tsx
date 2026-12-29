@@ -152,6 +152,8 @@ export const LiveEditor = forwardRef<
     className?: string
     /** people that can be @mentioned (board members) */
     mentions?: { username: string; display_name: string }[]
+    /** true while there are edits not saved yet: a newer copy from the server must not overwrite them */
+    holdExternal?: () => boolean
   }
 >(function LiveEditor(props, ref) {
   const { t } = useTranslation()
@@ -286,7 +288,7 @@ export const LiveEditor = forwardRef<
   // Adopt external changes (someone else edited) only while the user isn't typing here.
   useEffect(() => {
     const view = viewRef.current
-    if (view && !view.hasFocus && view.state.doc.toString() !== props.value) {
+    if (view && !view.hasFocus && !propsRef.current.holdExternal?.() && view.state.doc.toString() !== props.value) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: props.value } })
     }
   }, [props.value])
