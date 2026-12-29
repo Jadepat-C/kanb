@@ -286,8 +286,11 @@ export const CardTile = memo(function CardTile({
   disabled,
   onNew,
   viewers,
+  sortId,
 }: {
   viewers?: Viewer[]
+  /** the drag id when the same card is on screen more than once (a card in several swimlanes); defaults to the card's id */
+  sortId?: string
   card: CardSummary
   b: BoardHelpers
   onOpen: (id: string) => void
@@ -295,7 +298,7 @@ export const CardTile = memo(function CardTile({
   onNew?: () => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: card.id,
+    id: sortId ?? card.id,
     data: { type: 'card', listId: card.list_id },
     disabled,
   })
