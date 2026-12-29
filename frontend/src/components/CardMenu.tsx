@@ -1,3 +1,4 @@
+import { endOfDayIso, isDayEnd, ymdOf } from '../lib/dates'
 import { pickColumnForStatus, pickStatusForMove } from '../lib/statusLinks'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
@@ -54,11 +55,13 @@ export interface MenuCard {
   owner_id?: string | null
 }
 
-/** Same time of day as before (09:00 if there was none), on today + `days`. */
+/** Same time of day as before, on today + `days`; a card without a time stays a whole-day due. */
 function dueIn(days: number, prev: string | null) {
-  const p = prev ? new Date(prev) : null
   const n = new Date()
-  return new Date(n.getFullYear(), n.getMonth(), n.getDate() + days, p ? p.getHours() : 9, p ? p.getMinutes() : 0).toISOString()
+  const day = new Date(n.getFullYear(), n.getMonth(), n.getDate() + days)
+  if (!prev || isDayEnd(prev)) return endOfDayIso(ymdOf(day))
+  const p = new Date(prev)
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), p.getHours(), p.getMinutes()).toISOString()
 }
 
 /**

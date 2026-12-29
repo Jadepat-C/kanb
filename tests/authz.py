@@ -577,7 +577,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, calendar_filters_flow, tokens_flow, getting_started_flow):
+        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, calendar_filters_flow, time_zone_flow, tokens_flow, getting_started_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1147,6 +1147,49 @@ def getting_started_flow(w: World, f: dict):
     st, _ = u.call("POST", "/me/tutorial")
     expect("the tutorial board endpoint is gone", st in (404, 405))
     return count[0], problems
+
+
+def time_zone_flow(w: World, f: dict):
+    """Each person's time zone and first day of the week; whole-day cards; the calendar feed follows the person's zone."""
+    expect, problems, n = checker("time zone")
+    o = w.people["owner"]
+    me = o.ok("GET", "/me")
+    expect("a new account has no time zone yet and weeks start on Monday", me["time_zone"] is None and me["week_start"] == 1)
+    st, d = o.call("PATCH", "/me", {"time_zone": "Asia/Bangkok", "week_start": 0})
+    expect("a real time zone and Sunday are accepted", st == 200 and d["time_zone"] == "Asia/Bangkok" and d["week_start"] == 0)
+    st, d = o.call("PATCH", "/me", {"display_name": o.ok("GET", "/me")["display_name"]})
+    expect("other changes leave them alone", st == 200 and d["time_zone"] == "Asia/Bangkok" and d["week_start"] == 0)
+    st, _ = o.call("PATCH", "/me", {"time_zone": "Mars/Base"})
+    expect("an unknown time zone is refused", st == 400)
+    st, _ = o.call("PATCH", "/me", {"week_start": 2})
+    expect("only Sunday or Monday", st == 400)
+    expect("a refused change changed nothing", o.ok("GET", "/me")["time_zone"] == "Asia/Bangkok")
+    # a card that starts and is due on the same day, both without a time (Bangkok: 10 March 2031)
+    B = o.ok("POST", "/boards", {"name": "authz tz " + RUN, "description": "", "lists": ["L"]})
+    D = o.ok("GET", f"/boards/{B['id']}")
+    c = o.ok("POST", f"/lists/{D['lists'][0]['id']}/cards", {"title": "authz whole day"})["id"]
+    st, _ = o.call("PATCH", f"/cards/{c}", {"start_at": "2031-03-09T17:00:00Z", "due_at": "2031-03-10T16:59:59.999Z"})
+    expect("start and due on the same day, with no time, are fine", st == 200)
+    st, _ = o.call("PATCH", f"/cards/{c}", {"start_at": "2031-03-10T10:00:00Z", "due_at": "2031-03-10T09:00:00Z"})
+    expect("a start after its due is still refused", st == 400)
+    o.ok("PATCH", f"/cards/{c}", {"start_at": "2031-03-09T17:00:00Z", "due_at": "2031-03-10T16:59:59.999Z"})
+    url = o.ok("POST", "/me/calendar-feed")["url"]
+    token = url.rsplit("/", 1)[1].removesuffix(".ics")
+    o.ok("PUT", f"/cards/{c}/calendar", {"on": True})
+    def ics() -> str:
+        # the feed is read by calendar apps with just the link: no sign-in (and Client.call shortens bodies)
+        with urllib.request.urlopen(f"{BASE}/api/calendar/{token}.ics", timeout=30) as r:
+            return r.read().decode()
+    text = ics()
+    expect("in Bangkok it is an all-day event on 10 March", "DTSTART;VALUE=DATE:20310310" in text and "DTEND;VALUE=DATE:20310311" in text)
+    o.ok("PATCH", "/me", {"time_zone": "Pacific/Honolulu"})
+    text = ics()
+    expect("in Honolulu the same card is not an all-day event", "VALUE=DATE:20310310" not in text and "DTSTART:20310309T170000Z" in text)
+    o.ok("PATCH", "/me", {"time_zone": ""})
+    expect("an empty time zone goes back to the server's", o.ok("GET", "/me")["time_zone"] is None)
+    o.ok("PATCH", "/me", {"week_start": 1})
+    o.ok("DELETE", "/me/calendar-feed")
+    return n[0], problems
 
 
 def calendar_filters_flow(w: World, f: dict):

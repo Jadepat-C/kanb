@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { CardSummary, Label, List, Member, Status } from '../lib/types'
 import { avatarUrl, label as userLabel } from '../lib/user'
 import { CardGlimpse, LabelChip, glimpseOf } from './CardTile'
+import { endOfDayIso, getWeekStart, startOfDayIso, startOfWeek, ymdOf } from '../lib/dates'
 import { DateInput } from './DateInput'
 import { ContextMenu, CTX, MItem, MSep } from './menu'
 import { Avatar } from './ui'
@@ -33,9 +34,9 @@ function dayIndex(origin: Date, d: Date) {
 function shiftIso(iso: string, n: number) {
   return addDays(new Date(iso), n).toISOString()
 }
-function atTime(day: Date, h: number) {
-  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, 0).toISOString()
-}
+/** A bar drawn on the chart has no time of day: it starts when its first day begins and ends when its last day ends. */
+const dayStart = (day: Date) => startOfDayIso(ymdOf(day))
+const dayEnd = (day: Date) => endOfDayIso(ymdOf(day))
 
 interface Geo {
   x0: number // first day (inclusive)
@@ -129,7 +130,7 @@ export function Gantt({
         if (d < lo) lo = addDays(d, -7)
         if (d > hi) hi = addDays(d, 21)
       }
-    lo = addDays(lo, -((lo.getDay() + 6) % 7))
+    lo = startOfWeek(lo)
     if (zoom === 'month') {
       lo = new Date(lo.getFullYear(), lo.getMonth(), 1)
       hi = new Date(hi.getFullYear(), hi.getMonth() + 2, 0)
@@ -237,7 +238,7 @@ export function Gantt({
       }
       top[top.length - 1].w += px
       if (zoom === 'day') bottom.push({ x: i * px, label: `${d.getDate()}`, weekend: d.getDay() === 0 || d.getDay() === 6 })
-      else if (zoom === 'week' && d.getDay() === 1) bottom.push({ x: i * px, label: d.toLocaleDateString(locale, { day: 'numeric', month: 'short' }) })
+      else if (zoom === 'week' && d.getDay() === getWeekStart()) bottom.push({ x: i * px, label: d.toLocaleDateString(locale, { day: 'numeric', month: 'short' }) })
       else if (zoom === 'month' && d.getDate() === 1) bottom.push({ x: i * px, label: d.toLocaleDateString(locale, { month: 'short' }) })
     }
     return { top, bottom }
@@ -282,7 +283,7 @@ export function Gantt({
     }
     if (d.mode === 'create') {
       const [a, b] = [Math.min(d.from, d.to), Math.max(d.from, d.to)]
-      onDates?.(card.id, { start_at: atTime(addDays(origin, a), 9), due_at: atTime(addDays(origin, b), 17) })
+      onDates?.(card.id, { start_at: dayStart(addDays(origin, a)), due_at: dayEnd(addDays(origin, b)) })
       return
     }
     if (!d.moved) return onOpen(card.id)
@@ -296,11 +297,11 @@ export function Gantt({
     } else if (d.mode === 'start') {
       const delta = Math.min(d.delta, g.x1 - 1 - g.x0)
       if (card.start_at) onDates?.(card.id, { start_at: shiftIso(card.start_at, delta) })
-      else if (card.due_at) onDates?.(card.id, { start_at: atTime(addDays(origin, g.x0 + delta), 9) }) // milestone → bar
+      else if (card.due_at) onDates?.(card.id, { start_at: dayStart(addDays(origin, g.x0 + delta)) }) // milestone → bar
     } else {
       const delta = Math.max(d.delta, g.x0 + 1 - g.x1)
       if (card.due_at && g.kind !== 'milestone') onDates?.(card.id, { due_at: shiftIso(card.due_at, delta) })
-      else if (g.kind === 'open') onDates?.(card.id, { due_at: atTime(addDays(origin, g.x1 - 1 + delta), 17) })
+      else if (g.kind === 'open') onDates?.(card.id, { due_at: dayEnd(addDays(origin, g.x1 - 1 + delta)) })
     }
   }
 

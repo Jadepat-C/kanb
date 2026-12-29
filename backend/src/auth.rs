@@ -67,6 +67,10 @@ pub struct User {
     pub contact_links: serde_json::Value,
     /// the profile card shows the email too
     pub show_email: bool,
+    /// IANA name (Asia/Bangkok), filled in from the browser; None = the server's
+    pub time_zone: Option<String>,
+    /// first day of the week in date pickers and calendars: 0 Sunday, 1 Monday
+    pub week_start: i16,
     /// a super admin shows everyone's email on profile cards (Admin → Security), whatever `show_email` says
     pub emails_forced: bool,
     pub created_at: DateTime<Utc>,
@@ -80,7 +84,7 @@ pub const USER_COLUMNS: &str = "id, username, display_name, email, is_super_admi
      (password_hash IS NOT NULL) AS has_password, department_id, department_role_id, \
      COALESCE((SELECT CASE WHEN dr.is_admin THEN ARRAY['dept.edit', 'dept.members', 'dept.boards'] ELSE dr.permissions END \
                FROM department_roles dr WHERE dr.id = department_role_id), '{}') AS department_perms, \
-     my_day, phone, phone_code, contact_links, show_email, created_at";
+     my_day, phone, phone_code, contact_links, show_email, time_zone, week_start, created_at";
 
 /// How a user's name is shown in history: "Name · @username"; deleted accounts read "[Deleted User] Name (username)".
 /// Use with the users table aliased as `u`.
@@ -448,6 +452,10 @@ pub struct UpdateMe {
     phone_code: Option<String>,
     contact_links: Option<Vec<ContactLink>>,
     show_email: Option<bool>,
+    /// an IANA time zone name; "" = the server's
+    time_zone: Option<String>,
+    /// 0 Sunday or 1 Monday
+    week_start: Option<i16>,
 }
 
 /// Another way to reach someone, e.g. {"label": "LINE", "value": "@ann"}.
@@ -536,6 +544,12 @@ pub async fn update_me(
     if let Some(p) = &req.my_day {
         p.validate()?;
     }
+    if let Some(w) = req.week_start
+        && !(0..=1).contains(&w)
+    {
+        return Err(AppError::BadRequest("invalid_week_start"));
+    }
+    let time_zone = req.time_zone.as_deref().map(crate::tz::clean).transpose()?;
     let phone = req.phone.as_deref().map(clean_phone).transpose()?;
     let phone_code = req.phone_code.as_deref().map(clean_phone_code).transpose()?;
     let contacts = req.contact_links.map(clean_contacts).transpose()?;
@@ -549,6 +563,7 @@ pub async fn update_me(
          notify_events = COALESCE($9, notify_events), my_day = COALESCE($10, my_day), \
          phone = CASE WHEN $11 THEN $12 ELSE phone END, contact_links = COALESCE($13, contact_links), show_email = COALESCE($14, show_email), \
          phone_code = CASE WHEN $15 THEN $16 ELSE phone_code END, \
+         time_zone = CASE WHEN $17 THEN $18 ELSE time_zone END, week_start = COALESCE($19, week_start), \
          updated_at = now() WHERE id = $1 RETURNING {USER_COLUMNS}"
     ))
     .bind(u.id)
@@ -568,6 +583,9 @@ pub async fn update_me(
     .bind(req.show_email)
     .bind(phone_code.is_some())
     .bind(phone_code.flatten())
+    .bind(time_zone.is_some())
+    .bind(time_zone.flatten())
+    .bind(req.week_start)
     .fetch_one(&state.db)
     .await?;
     Ok(Json(user))

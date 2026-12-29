@@ -13,7 +13,8 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { api } from '../lib/api'
 import { useMe } from '../lib/auth'
-import { fmtDate, fmtRelative, yearOffset } from '../lib/prefs'
+import { fmtDue, fmtStart, isDayEnd } from '../lib/dates'
+import { fmtRelative, yearOffset } from '../lib/prefs'
 import { MY_DAY_DAYS, MY_DAY_PER_GROUP, myDayPrefs, type MyDayPrefs, type User } from '../lib/types'
 import { LabelChip } from './CardTile'
 import { toastError, toastSuccess } from './toast'
@@ -127,17 +128,18 @@ export function MyDay() {
   const locale = i18n.language === 'th' ? 'th-TH' : 'en-GB'
   const today = now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })
   const when = (c: AgendaCard, b: Bucket): { text: string; title?: string } => {
-    if (b === 'started' && c.start_at) return { text: t('myday.startedOn', { when: fmtRelative(c.start_at) }), title: fmtDate(c.start_at, true) }
+    if (b === 'started' && c.start_at) return { text: t('myday.startedOn', { when: fmtRelative(c.start_at) }), title: fmtStart(c.start_at) }
     if (!c.due_at) return { text: '' }
     const d = new Date(c.due_at)
-    const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
-    if (b === 'overdue') return { text: t('myday.overdueSince', { when: fmtRelative(c.due_at) }), title: fmtDate(c.due_at, true) }
-    if (b === 'today') return { text: t('myday.dueAt', { time }) }
+    const whole = isDayEnd(c.due_at)
+    const time = whole ? '' : d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+    if (b === 'overdue') return { text: t('myday.overdueSince', { when: fmtRelative(c.due_at) }), title: fmtDue(c.due_at) }
+    if (b === 'today') return { text: whole ? t('myday.dueToday') : t('myday.dueAt', { time }) }
     const tomorrow = startOfDay(d).getTime() === addDays(startOfDay(now), 1).getTime()
     const day = tomorrow
       ? t('myday.tomorrow')
       : d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' }).replace(String(d.getFullYear()), String(d.getFullYear() + yearOffset()))
-    return { text: `${day} ${time}`, title: fmtDate(c.due_at, true) }
+    return { text: `${day} ${time}`.trim(), title: fmtDue(c.due_at) }
   }
 
   const groupName = (b: Bucket) => (b !== 'week' ? t(`myday.${b}`) : prefs.days === 1 ? t('myday.tomorrow') : t('myday.upcoming', { count: prefs.days }))

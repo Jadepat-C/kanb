@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../lib/api'
+import { endOfDayIso, isDayEnd } from '../lib/dates'
 import { templateDue, type BoardDetail, type BoardListItem, type CardSummary } from '../lib/types'
 import { toastError, toastSuccess } from './toast'
 import { Button, Dialog, Field, Input } from './ui'
@@ -33,7 +34,8 @@ export function NewCardDialog({
   const [title, setTitle] = useState('')
   const d = preset.due ? new Date(preset.due) : null
   const [date, setDate] = useState(d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : '')
-  const [time, setTime] = useState(d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '09:00')
+  // no time of day unless one was typed (a due picked on a calendar day is a whole day)
+  const [time, setTime] = useState(d && preset.due && !isDayEnd(preset.due) ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '')
   const [openAfter, setOpenAfter] = useState(false)
   const [templateId, setTemplateId] = useState('')
   const [busy, setBusy] = useState(false)
@@ -59,7 +61,7 @@ export function NewCardDialog({
     setBusy(true)
     try {
       const tpl = board.data?.templates.find((x) => x.id === templateId)
-      const due_at = date ? new Date(`${date}T${time || '09:00'}`).toISOString() : tpl ? templateDue(tpl) : null
+      const due_at = date ? (time ? new Date(`${date}T${time}`).toISOString() : endOfDayIso(date)) : tpl ? templateDue(tpl) : null
       const card = await api.post<CardSummary>(`/lists/${listId}/cards`, { title: title.trim(), due_at, template_id: tpl?.id })
       qc.invalidateQueries({ queryKey: ['board', boardId] })
       qc.invalidateQueries({ queryKey: ['calendar'] })
@@ -123,7 +125,7 @@ export function NewCardDialog({
             <DateInput value={date} onChange={setDate} />
           </Field>
           <Field label={t('menu.time')}>
-            <TimeInput value={time || '09:00'} onChange={setTime} disabled={!date} />
+            <TimeInput value={time} onChange={setTime} disabled={!date} placeholder={t('date.allDay')} />
           </Field>
         </div>
         <label className="flex items-center gap-2 text-sm">

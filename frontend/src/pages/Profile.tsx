@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { MyDaySettings } from '../components/MyDay'
+import { browserZone } from '../lib/dates'
 import { ContactFields, contactDraft, contactPatch } from '../components/ContactInfo'
 import { Bell, CalendarDays, Camera, Code, KeyRound, Sun, Trash2, UserRound } from 'lucide-react'
 import { useRef, useState } from 'react'
@@ -137,6 +138,22 @@ export function Profile() {
                     </option>
                   ))}
                 </select>
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t('nav.weekStart')}>
+                <select
+                  value={me.week_start}
+                  onChange={(e) => prefs.mutate({ week_start: Number(e.target.value) as 0 | 1 })}
+                  className="h-9 w-full rounded-md border border-line bg-surface px-2 text-sm"
+                  data-testid="week-start"
+                >
+                  <option value={1}>{t('nav.monday')}</option>
+                  <option value={0}>{t('nav.sunday')}</option>
+                </select>
+              </Field>
+              <Field label={t('nav.timeZone')} hint={t('nav.timeZoneHint')}>
+                <Input value={browserZone() || me.time_zone || ''} readOnly disabled />
               </Field>
             </div>
             <ContactFields me={me} value={contact ?? contactDraft(me)} onChange={setContact} />

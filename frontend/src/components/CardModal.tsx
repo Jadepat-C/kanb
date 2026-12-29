@@ -34,6 +34,7 @@ import { useSearchParams } from 'react-router'
 import { api, fileUrl, upload } from '../lib/api'
 import { useMe } from '../lib/auth'
 import type { BoardHelpers, Viewer } from '../lib/board'
+import { fmtDue, fmtStart } from '../lib/dates'
 import { fmtDate, fmtRelative, fmtSize } from '../lib/prefs'
 import { avatarUrl, label } from '../lib/user'
 import type { Attachment, CardDetail, CardSummary, Label, TimelineItem } from '../lib/types'
@@ -719,9 +720,9 @@ function EventText({ kind, data }: { kind: string; data: Record<string, unknown>
     case 'priority':
       return <>{t('event.priority', { from: '★'.repeat(Number(d.from)) || '0', to: '★'.repeat(Number(d.to)) || '0' })}</>
     case 'due':
-      return <>{d.to ? t('event.due', { to: fmtDate(d.to, true) }) : t('event.dueCleared')}</>
+      return <>{d.to ? t('event.due', { to: fmtDue(d.to) }) : t('event.dueCleared')}</>
     case 'start':
-      return <>{d.to ? t('event.start', { to: fmtDate(d.to, true) }) : t('event.startCleared')}</>
+      return <>{d.to ? t('event.start', { to: fmtStart(d.to) }) : t('event.startCleared')}</>
     case 'owner':
       return <>{d.from ? t('event.owner', { from: d.from, to: d.to ?? '?' }) : t('event.ownerSet', { to: d.to ?? '?' })}</>
     case 'labels':
@@ -999,7 +1000,7 @@ function Sidebar({
       <Prop label={t('card.start')}>
         <div className="flex gap-1">
           <div className="min-w-0 flex-1">
-            <DateTimeInput value={card.start_at} disabled={!canDue} onChange={(iso) => patch({ start_at: iso })} />
+            <DateTimeInput kind="start" value={card.start_at} disabled={!canDue} onChange={(iso) => patch({ start_at: iso })} />
           </div>
           {card.start_at && canDue && (
             <Button variant="ghost" size="sm" onClick={() => patch({ start_at: null })} title={t('common.clear')}>
@@ -1022,7 +1023,7 @@ function Sidebar({
       <Prop label={t('card.due')}>
         <div className="flex gap-1">
           <div className="min-w-0 flex-1">
-            <DateTimeInput value={card.due_at} disabled={!canDue} onChange={(iso) => patch({ due_at: iso })} />
+            <DateTimeInput kind="due" value={card.due_at} disabled={!canDue} onChange={(iso) => patch({ due_at: iso })} />
           </div>
           {card.due_at && canDue && (
             <Button variant="ghost" size="sm" onClick={() => patch({ due_at: null })} title={t('common.clear')}>

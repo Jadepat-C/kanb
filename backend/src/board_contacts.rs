@@ -12,7 +12,7 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use chrono::{DateTime, Datelike, Local, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -246,9 +246,11 @@ fn message(base: &str, th: bool, kind: &str, board_id: Uuid, board_name: &str, c
 }
 
 /// dd/mm/yyyy HH:mm in server-local time (set TZ for the container, e.g. Asia/Bangkok). Thai uses the Buddhist year.
-pub(crate) fn fmt_date(th: bool, d: DateTime<Utc>) -> String {
-    let l = d.with_timezone(&Local);
-    format!("{:02}/{:02}/{} {}", l.day(), l.month(), l.year() + if th { 543 } else { 0 }, l.format("%H:%M"))
+/// "dd/mm/yyyy HH:mm" in `tz` (Buddhist year in Thai); a whole-day start or due (no time set) shows the date only.
+pub(crate) fn fmt_date(th: bool, d: DateTime<Utc>, tz: chrono_tz::Tz) -> String {
+    let l = d.with_timezone(&tz);
+    let date = format!("{:02}/{:02}/{}", l.day(), l.month(), l.year() + if th { 543 } else { 0 });
+    if crate::tz::is_day_start(d, tz) || crate::tz::is_day_end(d, tz) { date } else { format!("{date} {}", l.format("%H:%M")) }
 }
 
 fn stars(p: Option<i64>, th: bool) -> String {
@@ -296,11 +298,11 @@ pub(crate) fn phrase(th: bool, kind: &str, d: &Value) -> Vec<String> {
         }
         "color" => vec![tr("Colour changed".into(), "เปลี่ยนสี".into())],
         "due" => match d.get("to").and_then(|v| v.as_str()).and_then(|v| v.parse::<DateTime<Utc>>().ok()) {
-            Some(t) => vec![tr(format!("Due: {}", fmt_date(false, t)), format!("กำหนดส่ง: {}", fmt_date(true, t)))],
+            Some(t) => vec![tr(format!("Due: {}", fmt_date(false, t, crate::tz::server())), format!("กำหนดส่ง: {}", fmt_date(true, t, crate::tz::server())))],
             None => vec![tr("Due date removed".into(), "ลบกำหนดส่ง".into())],
         },
         "start" => match d.get("to").and_then(|v| v.as_str()).and_then(|v| v.parse::<DateTime<Utc>>().ok()) {
-            Some(t) => vec![tr(format!("Start: {}", fmt_date(false, t)), format!("เริ่ม: {}", fmt_date(true, t)))],
+            Some(t) => vec![tr(format!("Start: {}", fmt_date(false, t, crate::tz::server())), format!("เริ่ม: {}", fmt_date(true, t, crate::tz::server())))],
             None => vec![tr("Start date removed".into(), "ลบวันเริ่ม".into())],
         },
         "dependencies" => {
@@ -423,10 +425,10 @@ pub async fn due_pass(state: &AppState) {
                 let mut m = message(&base, th, kind, board_id, &board_name, Some(&card), None);
                 let name = format!("#{} {}", card.number, card.title);
                 (m.subject, m.line) = match (kind, th) {
-                    ("due_soon", false) => (format!("Due soon: {name}"), format!("Due {}", fmt_date(false, due))),
-                    ("due_soon", true) => (format!("ใกล้ครบกำหนด: {name}"), format!("ครบกำหนด {}", fmt_date(true, due))),
-                    (_, false) => (format!("Overdue: {name}"), format!("Was due {}", fmt_date(false, due))),
-                    (_, true) => (format!("เลยกำหนด: {name}"), format!("ครบกำหนดเมื่อ {}", fmt_date(true, due))),
+                    ("due_soon", false) => (format!("Due soon: {name}"), format!("Due {}", fmt_date(false, due, crate::tz::server()))),
+                    ("due_soon", true) => (format!("ใกล้ครบกำหนด: {name}"), format!("ครบกำหนด {}", fmt_date(true, due, crate::tz::server()))),
+                    (_, false) => (format!("Overdue: {name}"), format!("Was due {}", fmt_date(false, due, crate::tz::server()))),
+                    (_, true) => (format!("เลยกำหนด: {name}"), format!("ครบกำหนดเมื่อ {}", fmt_date(true, due, crate::tz::server()))),
                 };
                 post(state, &sys, &c, &m).await;
             }

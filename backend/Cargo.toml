@@ -13,6 +13,7 @@ axum = { version = "0.8", features = ["multipart", "ws", "macros"] }
 axum-extra = { version = "0.12", features = ["cookie"] }
 bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
 clap = { version = "4", features = ["derive", "env"] }
 futures = "0.3"
 getrandom = "0.4"

@@ -47,6 +47,7 @@ mod throttle;
 mod timelog;
 mod tokens;
 mod twofa;
+mod tz;
 
 use std::{net::SocketAddr, sync::Arc};
 

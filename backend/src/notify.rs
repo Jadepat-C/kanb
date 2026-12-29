@@ -115,6 +115,7 @@ struct Row {
     email: Option<String>,
     notify_email: bool,
     locale: String,
+    time_zone: Option<String>,
     name: String,
     actor: Option<String>,
     board_id: Option<Uuid>,
@@ -161,7 +162,7 @@ pub async fn base_url(state: &AppState) -> String {
 
 async fn render(state: &AppState, id: i64) -> Result<Option<Message>, String> {
     let r: Row = sqlx::query_as(sqlf!(
-        "SELECT n.user_id, n.kind, n.data, u.email, u.notify_email, u.locale, u.display_name AS name,
+        "SELECT n.user_id, n.kind, n.data, u.email, u.notify_email, u.locale, u.time_zone, u.display_name AS name,
                 (SELECT {dn} FROM users u WHERE u.id = n.actor_id) AS actor,
                 n.board_id, b.name AS board_name, n.card_id, c.number AS card_number, c.title AS card_title, n.created_at
          FROM notifications n JOIN users u ON u.id = n.user_id LEFT JOIN boards b ON b.id = n.board_id
@@ -173,6 +174,8 @@ async fn render(state: &AppState, id: i64) -> Result<Option<Message>, String> {
     .await
     .map_err(|e| e.to_string())?;
     let th = r.locale == "th";
+    // times in the recipient's own zone
+    let tz = crate::tz::of(r.time_zone.as_deref());
     let actor = r.actor.clone().unwrap_or_else(|| "Kanb".into());
     let card = match (r.card_number, &r.card_title) {
         (Some(n), Some(t)) => format!("#{n} {t}"),
@@ -183,14 +186,14 @@ async fn render(state: &AppState, id: i64) -> Result<Option<Message>, String> {
         .get("due_at")
         .and_then(|v| v.as_str())
         .and_then(|v| v.parse::<DateTime<Utc>>().ok())
-        .map(|d| crate::board_contacts::fmt_date(th, d))
+        .map(|d| crate::board_contacts::fmt_date(th, d, tz))
         .unwrap_or_default();
     let start = r
         .data
         .get("start_at")
         .and_then(|v| v.as_str())
         .and_then(|v| v.parse::<DateTime<Utc>>().ok())
-        .map(|d| crate::board_contacts::fmt_date(th, d))
+        .map(|d| crate::board_contacts::fmt_date(th, d, tz))
         .unwrap_or_default();
     let to = r.data.get("to").and_then(|v| v.as_str()).unwrap_or("").to_string();
     let restored = r.data.get("restored").and_then(|v| v.as_bool()).unwrap_or(false);
