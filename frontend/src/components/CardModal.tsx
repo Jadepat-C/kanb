@@ -51,6 +51,7 @@ import { Markdown } from './Markdown'
 import { toast, toastError, toastSuccess } from './toast'
 import { Avatar, Button, ColorPicker, Input, Popover, Spinner } from './ui'
 import { PersonHover } from './PersonCard'
+import { PickList } from './PickList'
 
 
 /** "Due soon" reminder choices, minutes before the due date (1440 = the default). */
@@ -770,24 +771,25 @@ function OwnerPicker({ card, b, canEdit, onPick }: { card: CardDetail['card']; b
         </button>
       }
     >
-      <div className="max-h-64 space-y-0.5 overflow-y-auto" role="listbox" aria-label={t('card.owner')}>
-        {b.data!.members.map((m) => (
-          <button
-            key={m.user_id}
-            role="option"
-            aria-selected={m.user_id === card.owner_id}
-            onClick={() => {
-              setOpen(false)
-              if (m.user_id !== card.owner_id) onPick(m.user_id)
-            }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-          >
+      <PickList
+        items={b.data!.members}
+        keyOf={(m) => m.user_id}
+        textOf={label}
+        placeholder={t('filter.findPerson')}
+        empty={t('filter.noPeople')}
+        selected={(m) => m.user_id === card.owner_id}
+        onPick={(m) => {
+          setOpen(false)
+          if (m.user_id !== card.owner_id) onPick(m.user_id)
+        }}
+        row={(m) => (
+          <>
             <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={22} />
             <span className="flex-1 truncate">{label(m)}</span>
             {m.user_id === card.owner_id && <Crown size={14} className="text-amber-500" />}
-          </button>
-        ))}
-      </div>
+          </>
+        )}
+      />
     </Popover>
   )
 }
@@ -933,19 +935,22 @@ function Sidebar({
                 </button>
               }
             >
-              <div className="max-h-64 space-y-0.5 overflow-y-auto">
-                {data.members.map((m) => (
-                  <button
-                    key={m.user_id}
-                    onClick={() => setIds('assignees', toggle(assigneeIds, m.user_id))}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                  >
+              <PickList
+                items={data.members}
+                keyOf={(m) => m.user_id}
+                textOf={label}
+                placeholder={t('filter.findPerson')}
+                empty={t('filter.noPeople')}
+                selected={(m) => assigneeIds.includes(m.user_id)}
+                onPick={(m) => setIds('assignees', toggle(assigneeIds, m.user_id))}
+                row={(m) => (
+                  <>
                     <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={22} />
                     <span className="flex-1 truncate">{label(m)}</span>
                     {assigneeIds.includes(m.user_id) && <Check size={14} />}
-                  </button>
-                ))}
-              </div>
+                  </>
+                )}
+              />
             </Popover>
           )}
         </div>
@@ -1186,19 +1191,22 @@ function LabelPicker({
   })
   return (
     <div className="space-y-2">
-      <div className="max-h-56 space-y-0.5 overflow-y-auto">
-        {labels.map((l) => (
-          <button
-            key={l.id}
-            onClick={() => onToggle(l.id)}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-          >
+      <PickList
+        items={labels}
+        keyOf={(l) => l.id}
+        textOf={(l) => l.name}
+        placeholder={t('filter.findLabel')}
+        empty={t('filter.noLabels')}
+        selected={(l) => selected.includes(l.id)}
+        onPick={(l) => onToggle(l.id)}
+        row={(l) => (
+          <>
             <span className="h-3.5 w-3.5 rounded" style={{ background: l.color }} />
             <span className="flex-1 truncate">{l.name}</span>
             {selected.includes(l.id) && <Check size={14} />}
-          </button>
-        ))}
-      </div>
+          </>
+        )}
+      />
       {canCreate && (
         <form
           className="space-y-2 border-t border-line pt-2"
