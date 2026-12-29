@@ -53,7 +53,7 @@ pub async fn search(
 
     // boards the user can see
     let visible = "SELECT b.id FROM boards b WHERE b.archived_at IS NULL AND
-        (($1 AND NOT b.is_tutorial) OR EXISTS (SELECT 1 FROM board_members m WHERE m.board_id = b.id AND m.user_id = $2))";
+        ($1 OR EXISTS (SELECT 1 FROM board_members m WHERE m.board_id = b.id AND m.user_id = $2))";
 
     let boards: Vec<BoardHit> = if q.board_id.is_some() {
         vec![]

@@ -577,7 +577,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, tokens_flow):
+        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, tokens_flow, getting_started_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1137,6 +1137,17 @@ def role_limits(w: World, f: dict):
     st, d = me.call("PATCH", f"/cards/{theirs2}", {"title": "now allowed"})
     expect("edit someone else's card after the limit is lifted", st, True, d)
     return checked, problems
+
+def getting_started_flow(w: World, f: dict):
+    """New accounts no longer get a hidden "Getting started" board; the Help page replaces it."""
+    expect, problems, count = checker("getting started")
+    u = make_user(w.admin, "newbie")
+    _, boards = u.call("GET", "/boards")
+    expect("a new account starts with no boards", boards == [])
+    st, _ = u.call("POST", "/me/tutorial")
+    expect("the tutorial board endpoint is gone", st in (404, 405))
+    return count[0], problems
+
 
 def checker(topic: str):
     problems, count = [], [0]

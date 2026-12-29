@@ -7,6 +7,22 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
+## Unreleased
+
+### Security
+- **No more hidden "Getting started" boards.** Every new account used to get its own board that super admins could not
+  see in their lists, search, calendar or statistics: a place for data nobody could review. New accounts no longer get
+  one, and super admins now see every board, including the tutorial boards that already exist (Admin → Boards still
+  marks them "Tutorial"). Existing tutorial boards are left alone, so nobody loses cards they added; delete them from
+  Admin → Boards if you want them gone.
+
+### Added
+- **Help page** (account menu → Help): a short tour of Kanb in English and Thai, replacing the tutorial board. The
+  Boards page links to it.
+
+### Removed
+- `POST /api/me/tutorial` and the "Add tutorial board" menu item.
+
 ## 0.5.9 (2026-12-17)
 
 ### Added

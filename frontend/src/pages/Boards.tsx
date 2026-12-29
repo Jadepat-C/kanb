@@ -66,14 +66,6 @@ export function Boards() {
     },
     onError: toastError,
   })
-  const tutorial = useMutation({
-    mutationFn: () => api.post<Board>('/me/tutorial'),
-    onSuccess: (b) => {
-      refresh()
-      nav(`/b/${b.id}`)
-    },
-    onError: toastError,
-  })
   const canCreate = !!(me?.can_create_boards || me?.is_super_admin)
   const [importing, setImporting] = useState(false)
 
@@ -112,8 +104,8 @@ export function Boards() {
           <Plus size={14} /> {t('boards.new')}
         </MItem>
       )}
-      <MItem M={CTX} onSelect={() => tutorial.mutate()}>
-        <BookOpen size={14} /> {t('boards.addTutorial')}
+      <MItem M={CTX} onSelect={() => nav('/help')}>
+        <BookOpen size={14} /> {t('nav.help')}
       </MItem>
       <MItem M={CTX} onSelect={() => setTab(tab === 'active' ? 'archived' : 'active')}>
         <Archive size={14} /> {tab === 'active' ? t('boards.showArchived') : t('boards.showActive')}
@@ -255,8 +247,8 @@ export function Boards() {
           <div className="flex flex-col items-start gap-3 text-muted">
             <p>{tab === 'archived' ? t('archive.noBoards') : t('boards.empty')}</p>
             {tab === 'active' && (
-              <Button onClick={() => tutorial.mutate()} disabled={tutorial.isPending}>
-                <BookOpen size={15} /> {t('boards.addTutorial')}
+              <Button onClick={() => nav('/help')}>
+                <BookOpen size={15} /> {t('boards.readHelp')}
               </Button>
             )}
           </div>

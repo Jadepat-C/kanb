@@ -223,7 +223,7 @@ export function useBulkDeactivate(me: User) {
     if (!picked.length) return toastError(new Error(t('inactive.nothing')))
     const boards = await api.get<AdminBoard[]>('/admin/boards')
     const gone = new Set(picked.map((u) => u.id))
-    const orphaned = boards.filter((b) => !b.archived_at && !b.is_tutorial && b.owners.some((o) => o.active) && b.owners.filter((o) => o.active).every((o) => gone.has(o.id)))
+    const orphaned = boards.filter((b) => !b.archived_at && b.owners.some((o) => o.active) && b.owners.filter((o) => o.active).every((o) => gone.has(o.id)))
     const msg = [
       t('inactive.confirm', { count: picked.length }),
       skipped ? t('inactive.skipped', { count: skipped }) : '',
@@ -427,8 +427,6 @@ export function BoardsTab({ users }: { users: User[] }) {
   const q = useQuery({ queryKey: ['admin-boards'], queryFn: () => api.get<AdminBoard[]>('/admin/boards') })
   const [filter, setFilter] = useState('')
   const [orphansOnly, setOrphansOnly] = useState(false)
-  // everyone's own "Getting started" board: hidden unless asked for
-  const [tutorials, setTutorials] = useState(false)
   const [adding, setAdding] = useState<AdminBoard | null>(null)
   const [managing, setManaging] = useState<string | null>(null)
   const nav = useNavigate()
@@ -494,9 +492,9 @@ export function BoardsTab({ users }: { users: User[] }) {
   const orphan = (b: AdminBoard) => !b.owners.some((o) => o.active)
   const f = filter.trim().toLowerCase()
   const boards = (q.data ?? []).filter(
-    (b) => (tutorials || !b.is_tutorial) && (!f || b.name.toLowerCase().includes(f)) && (!orphansOnly || orphan(b)),
+    (b) => (!f || b.name.toLowerCase().includes(f)) && (!orphansOnly || orphan(b)),
   )
-  const orphans = (q.data ?? []).filter((b) => !b.archived_at && !b.is_tutorial && orphan(b)).length
+  const orphans = (q.data ?? []).filter((b) => !b.archived_at && orphan(b)).length
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -504,10 +502,6 @@ export function BoardsTab({ users }: { users: User[] }) {
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={orphansOnly} onChange={(e) => setOrphansOnly(e.target.checked)} className="accent-[var(--color-accent)]" />
           {t('adminBoards.orphansOnly')}
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={tutorials} onChange={(e) => setTutorials(e.target.checked)} className="accent-[var(--color-accent)]" />
-          {t('adminBoards.showTutorials')}
         </label>
         {orphans > 0 && (
           <span className="flex items-center gap-1 text-sm text-amber-700 dark:text-amber-400">
