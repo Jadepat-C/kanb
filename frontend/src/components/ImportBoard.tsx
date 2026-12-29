@@ -1,4 +1,5 @@
 /** Boards page → Import: make a new board from a Trello / Wekan / Kanb export or a CSV file. */
+import { fmtDue } from '../lib/dates'
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { AlertTriangle, CheckCircle2, FileUp, UserX } from 'lucide-react'
@@ -8,7 +9,6 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { api } from '../lib/api'
 import { errorText } from '../lib/i18n'
-import { fmtDate } from '../lib/prefs'
 import { toastSuccess } from './toast'
 import { Button, Dialog, Field, Input, Spinner } from './ui'
 
@@ -232,7 +232,7 @@ export function ImportBoard({ open, onOpenChange }: { open: boolean; onOpenChang
                       <tr key={i} className="border-t border-line">
                         <td className={clsx('max-w-56 truncate px-2 py-1.5', c.done && 'line-through text-muted')}>{c.title}</td>
                         <td className="px-2 py-1.5">{c.column}</td>
-                        <td className="whitespace-nowrap px-2 py-1.5">{c.due_at ? fmtDate(c.due_at, true) : ''}</td>
+                        <td className="whitespace-nowrap px-2 py-1.5">{c.due_at ? fmtDue(c.due_at) : ''}</td>
                         <td className="max-w-40 truncate px-2 py-1.5">{c.labels.join(', ')}</td>
                         <td className="max-w-40 truncate px-2 py-1.5">{c.assignees.join(', ')}</td>
                       </tr>

@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -598,6 +598,9 @@ pub struct CsvMap {
     /// dates like 03/04/2025 are day/month (true, the default) or month/day
     #[serde(default = "yes")]
     pub day_first: bool,
+    /// the zone dates without one are read in: the importer's own (set by the server, never by the file)
+    #[serde(skip)]
+    pub tz: Option<String>,
 }
 
 fn yes() -> bool {
@@ -681,6 +684,7 @@ pub fn guess(headers: &[String]) -> CsvMap {
         archived: find(&["archived", "archived at", "archived on", "closed"]),
         finished: find(&["finished", "finished at", "done at", "completed at", "completed on", "resolved", "resolved at"]),
         day_first: true,
+        tz: None,
     };
     if m.title.is_none() && !headers.is_empty() {
         m.title = Some(0);
@@ -692,8 +696,9 @@ pub fn guess(headers: &[String]) -> CsvMap {
     m
 }
 
-/// A date in whatever way a spreadsheet wrote it; times without a zone are the server's local time.
-pub fn csv_date(s: &str, day_first: bool) -> Option<DateTime<Utc>> {
+/// A date in whatever way a spreadsheet wrote it; times without a zone are read in `tz`. A date without a time is the
+/// beginning of its day, or the end of it when `end_of_day` (a due date), as for cards made in the app.
+pub fn csv_date(s: &str, day_first: bool, tz: chrono_tz::Tz, end_of_day: bool) -> Option<DateTime<Utc>> {
     let s = s.trim();
     if s.is_empty() {
         return None;
@@ -707,11 +712,11 @@ pub fn csv_date(s: &str, day_first: bool) -> Option<DateTime<Utc>> {
     let dm = if day_first { ["%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y", "%d.%m.%Y %H:%M", "%d.%m.%Y", "%d-%m-%Y"] } else { ["%m/%d/%Y %H:%M:%S", "%m/%d/%Y %H:%M", "%m/%d/%Y", "%m.%d.%Y %H:%M", "%m.%d.%Y", "%m-%d-%Y"] };
     let iso = ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y/%m/%d %H:%M", "%Y-%m-%d", "%Y/%m/%d"];
     for f in iso.iter().chain(dm.iter()) {
-        let parsed = NaiveDateTime::parse_from_str(s, f).ok().or_else(|| NaiveDate::parse_from_str(s, f).ok().and_then(|d| d.and_hms_opt(9, 0, 0)));
+        let parsed = NaiveDateTime::parse_from_str(s, f).ok().or_else(|| NaiveDate::parse_from_str(s, f).ok().and_then(|d| if end_of_day { d.and_hms_milli_opt(23, 59, 59, 999) } else { d.and_hms_opt(0, 0, 0) }));
         if let Some(n) = parsed {
             // Thai Buddhist years (2568 = 2025)
             let n = if n.year() > 2400 { n.with_year(n.year() - 543).unwrap_or(n) } else { n };
-            return Local.from_local_datetime(&n).single().map(|d| d.with_timezone(&Utc));
+            return tz.from_local_datetime(&n).earliest().map(|d| d.with_timezone(&Utc));
         }
     }
     None
@@ -794,15 +799,16 @@ pub fn csv(rows: &[Vec<String>], map: &CsvMap, file_name: &str) -> Model {
                 person(&mut people, p)
             })
             .collect();
-        let mut d = |i: Option<usize>| {
+        let zone = crate::tz::of(map.tz.as_deref());
+        let mut d = |i: Option<usize>, end_of_day: bool| {
             let raw = get(r, i);
-            let v = csv_date(&raw, map.day_first);
+            let v = csv_date(&raw, map.day_first, zone, end_of_day);
             if v.is_none() && !raw.is_empty() {
                 bad_dates += 1;
             }
             v
         };
-        let (start_at, due_at, created_at, done_at) = (d(map.start), d(map.due), d(map.created), d(map.finished));
+        let (start_at, due_at, created_at, done_at) = (d(map.start, false), d(map.due, true), d(map.created, false), d(map.finished, false));
         let status = Some(get(r, map.status)).filter(|x| !x.is_empty() && map.status != map.column);
         let done = (map.done.is_some() && truthy(&get(r, map.done))) || done_at.is_some();
         m.cards.push(MCard {
@@ -856,13 +862,19 @@ mod tests {
 
     #[test]
     fn dates() {
-        let d = csv_date("2025-03-04", true).unwrap();
-        assert_eq!(d.with_timezone(&Local).format("%m").to_string(), "03");
-        let a = csv_date("04/03/2025", true).unwrap();
-        let b = csv_date("03/04/2025", false).unwrap();
+        let tz = crate::tz::parse("Asia/Bangkok").unwrap();
+        let d = csv_date("2025-03-04", true, tz, false).unwrap();
+        assert_eq!(d.with_timezone(&tz).format("%m").to_string(), "03");
+        let a = csv_date("04/03/2025", true, tz, false).unwrap();
+        let b = csv_date("03/04/2025", false, tz, false).unwrap();
         assert_eq!(a, b);
-        assert!(csv_date("not a date", true).is_none());
-        assert_eq!(csv_date("04/03/2568", true).unwrap().with_timezone(&Local).format("%Y").to_string(), "2025");
+        assert!(csv_date("not a date", true, tz, false).is_none());
+        assert_eq!(csv_date("04/03/2568", true, tz, false).unwrap().with_timezone(&tz).format("%Y").to_string(), "2025");
+        // a date alone: the start of its day, or the end of it for a due date, in the importer's zone
+        assert_eq!(csv_date("10/03/2031", true, tz, false).unwrap(), Utc.with_ymd_and_hms(2031, 3, 9, 17, 0, 0).unwrap());
+        assert_eq!(csv_date("10/03/2031", true, tz, true).unwrap().to_rfc3339(), "2031-03-10T16:59:59.999+00:00");
+        // with a time it stays as written, in that zone
+        assert_eq!(csv_date("10/03/2031 14:30", true, tz, true).unwrap(), Utc.with_ymd_and_hms(2031, 3, 10, 7, 30, 0).unwrap());
     }
 
     #[test]

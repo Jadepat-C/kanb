@@ -1263,6 +1263,23 @@ def description_diff_flow(w: World, f: dict):
         lines = [x["s"] for x in ev[0]["data"]["diff"]]
         expect("an image and a file link show their file name", lines == ["[image: logo.png]", "see [file: logo.png]"] or lines[-2:] == ["[image: logo.png]", "see [file: logo.png]"])
         expect("and nothing else about the file (no link to it)", all("/api/files" not in x for x in lines))
+    # a long text (more than 20 000 bytes) still merges quick edits against the text from before the first of them
+    B2 = o.ok("POST", "/boards", {"name": "authz desc2 " + RUN, "description": "", "lists": ["L"]})
+    D2 = o.ok("GET", f"/boards/{B2['id']}")
+    c2 = o.ok("POST", f"/lists/{D2['lists'][0]['id']}/cards", {"title": "authz desc long"})["id"]
+    o.ok("PATCH", f"/cards/{c2}", {"description": "x"})
+    o.ok("PATCH", f"/cards/{c2}", {"description": "\n".join(chr(97 + i) * 5000 for i in range(5))})
+    o.ok("PATCH", f"/cards/{c2}", {"description": "\n".join((chr(97 + i) * 5000 if i != 2 else "changed") for i in range(5))})
+    ev2 = [i for i in o.ok("GET", f"/cards/{c2}/timeline") if i.get("kind") == "description"]
+    d2 = ev2[0]["data"]["diff"] if len(ev2) == 1 else []
+    expect("a long text still compares with the text from before the first quick edit (all five lines are new, one of them 'changed')",
+           len(d2) == 5 and all(x["k"] == "+" for x in d2) and d2[2]["s"] == "changed")
+    # a file id from another board reveals no file name
+    if fid:
+        o.ok("PATCH", f"/cards/{c2}", {"description": f"![sneaky](/api/files/{fid})"})
+        ev2 = [i for i in o.ok("GET", f"/cards/{c2}/timeline") if i.get("kind") == "description"]
+        text = json.dumps(ev2[0]["data"])
+        expect("another board's file name is not revealed", "logo.png" not in text and "[image: sneaky]" in text)
     # a very long text is not compared, but the edit is still logged
     o.ok("PATCH", f"/cards/{c}", {"description": "\n".join(str(i) for i in range(3500))})
     ev = events(o)

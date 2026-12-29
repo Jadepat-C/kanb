@@ -1,3 +1,4 @@
+import { fmtDue, fmtStart } from '../lib/dates'
 import type { TFunction } from 'i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
@@ -22,7 +23,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { api } from '../lib/api'
-import { fmtDate, fmtRelative } from '../lib/prefs'
+import { fmtRelative } from '../lib/prefs'
 import { avatarUrl } from '../lib/user'
 import { ask } from './dialogs'
 import { toastActivity, toastError, toastSuccess } from './toast'
@@ -129,7 +130,7 @@ function describe(t: T, n: Notification, withoutActor = false) {
   const card = n.card_number ? `#${n.card_number} ${n.card_title ?? ''}`.trim() : (n.board_name ?? '')
   const key = n.kind === 'archived' && n.data.restored ? 'restored' : n.kind
   const at = n.kind === 'starts_soon' ? n.data.start_at : n.data.due_at
-  const when = at ? fmtDate(at, true) : ''
+  const when = at ? (n.kind === 'starts_soon' ? fmtStart(at) : fmtDue(at)) : ''
   const text = t(`notifications.${key}`, { card, to: n.data.to ?? '', when })
   return withoutActor || !n.actor_name ? text : `${n.actor_name} ${text}`
 }

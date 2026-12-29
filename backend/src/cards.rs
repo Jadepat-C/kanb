@@ -621,11 +621,9 @@ pub async fn update_card(
         .fetch_optional(&mut *tx)
         .await?;
         let base = last.as_ref().and_then(|(_, d)| d.get("base")).and_then(|b| b.as_str()).unwrap_or(&old.description).to_string();
-        let mut data = crate::textdiff::describe(&state.db, &base, d).await;
+        let mut data = crate::textdiff::describe(&mut tx, board_id, &base, d).await;
         // the text before the edit is kept only to compare later edits against; it isn't sent to the browser
-        if base.len() <= 20_000 {
-            data["base"] = json!(base);
-        }
+        data["base"] = json!(base);
         match last {
             Some((event_id, _)) => {
                 sqlx::query("UPDATE card_events SET created_at = now(), data = $2 WHERE id = $1").bind(event_id).bind(data).execute(&mut *tx).await?;

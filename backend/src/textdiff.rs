@@ -3,7 +3,7 @@
 //! inside the text are shown by name (`[image: logo.png]`); nothing but the names is stored, never a copy of the file.
 
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 const MAX_LINES: usize = 3000; // either side: longer texts get no comparison
@@ -58,7 +58,8 @@ fn changes<'a>(old: &'a str, new: &'a str) -> Option<Vec<(Op, &'a str)>> {
 }
 
 /// `![alt](/api/files/<id>)` and `[name](/api/files/<id>)` → `[image: name]` / `[file: name]`, by the stored file name.
-async fn name_files(db: &PgPool, line: &str) -> String {
+/// Only files of this board are named: an id from somewhere else never reveals what the file is called.
+async fn name_files(db: &mut PgConnection, board_id: Uuid, line: &str) -> String {
     let mut out = String::new();
     let mut rest = line;
     while let Some(p) = rest.find("](/api/files/") {
@@ -71,7 +72,7 @@ async fn name_files(db: &PgPool, line: &str) -> String {
         let id: Option<Uuid> = after[..end].split(['?', '#', ' ']).next().and_then(|s| s.parse().ok());
         let alt = &rest[open + 1..p];
         let name: Option<String> = match id {
-            Some(id) => sqlx::query_scalar("SELECT filename FROM attachments WHERE id = $1").bind(id).fetch_optional(db).await.ok().flatten(),
+            Some(id) => sqlx::query_scalar("SELECT filename FROM attachments WHERE id = $1 AND board_id = $2").bind(id).bind(board_id).fetch_optional(&mut *db).await.ok().flatten(),
             None => None,
         };
         let name = name.filter(|n| !n.is_empty()).unwrap_or_else(|| if alt.is_empty() { "?".into() } else { alt.to_string() });
@@ -89,12 +90,12 @@ fn cut(s: &str) -> String {
 
 /// What the history keeps for an edit: `{"diff": [{"k": "+"|"-", "s": line}, …], "more": n}`; `{}` when the texts are
 /// too long to compare. `more` counts the changed lines left out.
-pub async fn describe(db: &PgPool, old: &str, new: &str) -> Value {
+pub async fn describe(db: &mut PgConnection, board_id: Uuid, old: &str, new: &str) -> Value {
     let Some(ops) = changes(old, new) else { return json!({}) };
     let more = ops.len().saturating_sub(MAX_OPS);
     let mut diff = Vec::new();
     for (op, line) in ops.into_iter().take(MAX_OPS) {
-        diff.push(json!({ "k": if op == Op::Add { "+" } else { "-" }, "s": cut(&name_files(db, line).await) }));
+        diff.push(json!({ "k": if op == Op::Add { "+" } else { "-" }, "s": cut(&name_files(&mut *db, board_id, line).await) }));
     }
     let mut v = json!({ "diff": diff });
     if more > 0 {
