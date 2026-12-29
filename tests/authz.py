@@ -577,7 +577,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, tokens_flow, getting_started_flow):
+        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, calendar_filters_flow, tokens_flow, getting_started_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1147,6 +1147,32 @@ def getting_started_flow(w: World, f: dict):
     st, _ = u.call("POST", "/me/tutorial")
     expect("the tutorial board endpoint is gone", st in (404, 405))
     return count[0], problems
+
+
+def calendar_filters_flow(w: World, f: dict):
+    """The all-boards calendar carries what its filters need: owner, whether I'm on the board, and the people on a card."""
+    expect, problems, n = checker("calendar filters")
+    o, e, x = w.people["owner"], w.people["editor"], w.people["outsider"]
+    B = o.ok("POST", "/boards", {"name": "authz calfilter " + RUN, "description": "", "lists": ["L"]})
+    D = o.ok("GET", f"/boards/{B['id']}")
+    role = next(r["id"] for r in D["roles"] if r["name"] == "Editor")
+    o.ok("POST", f"/boards/{B['id']}/members", {"user_id": e.id, "role_id": role})
+    c = o.ok("POST", f"/lists/{D['lists'][0]['id']}/cards", {"title": "authz calfilter card"})["id"]
+    o.ok("PATCH", f"/cards/{c}", {"due_at": "2031-03-10T09:00:00Z", "owner_id": o.id})
+    o.ok("PUT", f"/cards/{c}/assignees", {"ids": [e.id]})
+    q = "/calendar?from=2031-03-01T00:00:00Z&to=2031-04-01T00:00:00Z"
+    find = lambda who: next((i for i in who.ok("GET", q) if i["id"] == c), None)
+    mine, theirs, admin = find(o), find(e), w.admin.ok("GET", q)
+    expect("a member sees the card with its owner", mine is not None and mine["owner_id"] == o.id)
+    expect("a member is marked as one", mine is not None and mine["is_member"] is True and theirs is not None and theirs["is_member"] is True)
+    expect("people lists the owner and the assignee, shaped like board members",
+           mine is not None and {p["user_id"] for p in mine["people"]} == {o.id, e.id} and all({"display_name", "username", "avatar_color"} <= set(p) for p in mine["people"]))
+    adm_item = next((i for i in admin if i["id"] == c), None)
+    expect("a super admin who isn't on the board sees it, marked as not a member", adm_item is not None and adm_item["is_member"] is False)
+    expect("an outsider gets neither the card nor its people", find(x) is None and "authz calfilter" not in json.dumps(x.ok("GET", q)))
+    o.ok("DELETE", f"/boards/{B['id']}")
+    o.ok("DELETE", f"/boards/{B['id']}/permanent")
+    return n[0], problems
 
 
 def checker(topic: str):

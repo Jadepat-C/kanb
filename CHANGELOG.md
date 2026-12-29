@@ -28,6 +28,10 @@ need configuration changes or break your data, and the image tag `:1` follows th
   pills like the other filters.
 
 ### Added
+- **All-boards calendar filters.** Pick several boards at once (a board picker with search), *Only boards I'm on* (for
+  super admins, who otherwise see every board), people with the same *Assigned or owner / Assigned / Owner* choice as
+  on a board, labels (by name, with *Or / And*), status and priority. New card goes straight to the board when exactly
+  one is chosen. The filters are kept while the tab stays open, per person.
 - **Search when choosing a person or label on a card.** The owner, assignee and label pickers in the card dialog have a
   search box (name or username for people), ↑ ↓ to move and Enter to pick. The assignee and label lists stay open, so
   you can pick several in a row.
