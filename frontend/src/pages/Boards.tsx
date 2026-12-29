@@ -33,11 +33,22 @@ import { toast, toastError, toastSuccess } from '../components/toast'
 import { Avatar, Button, ColorPicker, Dialog, Field, Input, PALETTE, Spinner } from '../components/ui'
 import { api } from '../lib/api'
 import { useMe } from '../lib/auth'
+import { useSavedState } from '../lib/savedState'
 import { fmtRelative } from '../lib/prefs'
 import type { Board, BoardListItem, BoardTemplate } from '../lib/types'
 import { avatarUrl, label } from '../lib/user'
 import { copyText } from '../lib/clipboard'
 import { PersonHover } from '../components/PersonCard'
+
+interface BoardsView {
+  filter: string
+  owner: string
+  tab: 'active' | 'archived'
+}
+function isBoardsView(v: unknown): v is BoardsView {
+  const x = v as Partial<BoardsView> | null
+  return !!x && typeof x === 'object' && typeof x.filter === 'string' && typeof x.owner === 'string' && (x.tab === 'active' || x.tab === 'archived')
+}
 
 type Confirm = { kind: 'archive' | 'purge' | 'leave'; board: BoardListItem } | null
 
@@ -46,9 +57,13 @@ export function Boards() {
   const { data: me } = useMe()
   const qc = useQueryClient()
   const nav = useNavigate()
-  const [filter, setFilter] = useState('')
-  const [owner, setOwner] = useState('')
-  const [tab, setTab] = useState<'active' | 'archived'>('active')
+  // the name filter, owner filter and Active/Archived tab are kept while the tab stays open, so opening a board and
+  // coming back finds the page as it was left
+  const [view, setView] = useSavedState<BoardsView>(`kanb:boards-view:${me?.id ?? ''}`, { filter: '', owner: '', tab: 'active' }, isBoardsView)
+  const { filter, tab } = view
+  const setFilter = (filter: string) => setView((v) => ({ ...v, filter }))
+  const setOwner = (owner: string) => setView((v) => ({ ...v, owner }))
+  const setTab = (tab: 'active' | 'archived') => setView((v) => ({ ...v, tab }))
   const [creating, setCreating] = useState(false)
   const [renaming, setRenaming] = useState<BoardListItem | null>(null)
   const [confirm, setConfirm] = useState<Confirm>(null)
@@ -69,8 +84,6 @@ export function Boards() {
   const canCreate = !!(me?.can_create_boards || me?.is_super_admin)
   const [importing, setImporting] = useState(false)
 
-  // drag & drop arrangement (per user). Only with no filter, so the saved order covers every board.
-  const canArrange = tab === 'active' && !filter.trim() && !owner
   const justDragged = useRef(false)
   const sensors = useDragSensors(6)
   const saveOrder = useMutation({
@@ -86,16 +99,20 @@ export function Boards() {
     saveOrder.mutate(next)
   }
 
-  // client-side substring filter (Thai-safe: no word splitting involved)
-  const f = filter.trim().toLowerCase()
-  const boards = (data ?? []).filter(
-    (b) => (!f || `${b.name} ${b.description}`.toLowerCase().includes(f)) && (!owner || b.owners.some((o) => o.id === owner)),
-  )
   const owners = useMemo(() => {
     const m = new Map<string, { id: string; display_name: string; username: string }>()
     for (const b of [...(active.data ?? []), ...(archived.data ?? [])]) for (const o of b.owners) m.set(o.id, o)
     return [...m.values()].sort((a, b) => a.display_name.localeCompare(b.display_name))
   }, [active.data, archived.data])
+  // a saved owner who owns no board any more (left, or the boards were deleted) is ignored
+  const owner = !active.data || !archived.data || owners.some((o) => o.id === view.owner) ? view.owner : ''
+  // drag & drop arrangement (per user). Only with no filter, so the saved order covers every board.
+  const canArrange = tab === 'active' && !filter.trim() && !owner
+  // client-side substring filter (Thai-safe: no word splitting involved)
+  const f = filter.trim().toLowerCase()
+  const boards = (data ?? []).filter(
+    (b) => (!f || `${b.name} ${b.description}`.toLowerCase().includes(f)) && (!owner || b.owners.some((o) => o.id === owner)),
+  )
 
   const pageMenu = (trigger: ReactElement) => (
     <ContextMenu trigger={trigger}>
