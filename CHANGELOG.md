@@ -41,7 +41,8 @@ need configuration changes or break your data, and the image tag `:1` follows th
 - **First day of the week** is a Profile setting (Monday or Sunday). The date picker, the calendar and the Gantt chart
   follow it.
 - **The Boards page remembers its filters.** The name filter, the owner filter and the Active / Archived tab stay as
-  you left them when you open a board and come back, for as long as the tab stays open (per person).
+  you left them when you open a board and come back, and even after the browser is closed and opened again (kept in
+  the browser, per person).
 - **Board filters.** *Whose cards* now lets you pick what the people are: *Assigned or owner*, *Assigned* or *Owner*.
   With two or more labels chosen, an *Or / And* switch next to *Labels* picks cards with any of them or with all of
   them. Priority is now a multi-select of ★, ★★, ★★★ and *No stars* instead of "★ and up". The Lanes menu is a set of
@@ -76,7 +77,9 @@ need configuration changes or break your data, and the image tag `:1` follows th
 - **All-boards calendar filters.** Pick several boards at once (a board picker with search), *Only boards I'm on* (for
   super admins, who otherwise see every board), people with the same *Assigned or owner / Assigned / Owner* choice as
   on a board, labels (by name, with *Or / And*), status and priority. New card goes straight to the board when exactly
-  one is chosen. The filters are kept while the tab stays open, per person.
+  one is chosen. The people, labels and statuses offered follow the boards you pick (what those boards have, not just
+  the cards in view), and a choice the picked boards don't have is dropped. The filters are kept in the browser, per
+  person, even after it is closed.
 - **Search when choosing a person or label on a card.** The owner, assignee and label pickers in the card dialog have a
   search box (name or username for people), ↑ ↓ to move and Enter to pick. The assignee and label lists stay open, so
   you can pick several in a row.

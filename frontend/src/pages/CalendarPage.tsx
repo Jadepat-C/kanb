@@ -1,6 +1,6 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, LayoutGrid, Plus, SlidersHorizontal, User, X, CalendarPlus } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, Link } from 'react-router'
 import { Calendar, type CalItem } from '../components/Calendar'
@@ -15,7 +15,7 @@ import { Button, Popover } from '../components/ui'
 import { api } from '../lib/api'
 import { useMe } from '../lib/auth'
 import { useSavedState } from '../lib/savedState'
-import type { BoardListItem, Member } from '../lib/types'
+import type { BoardDetail, BoardListItem, Member } from '../lib/types'
 
 interface Item {
   id: string
@@ -101,18 +101,45 @@ export function CalendarPage() {
   })
 
   const raw = q.data
-  // what the filters offer: the people, labels and statuses of the cards in view (plus anything already chosen)
+  // with boards chosen, the filters offer what those boards have (their members, labels and statuses), so the choices
+  // follow the boards; with none chosen, what the cards in view have
+  const chosen = useQueries({
+    queries: boardIds.map((id) => ({ queryKey: ['board', id], queryFn: () => api.get<BoardDetail>(`/boards/${id}`), staleTime: 30_000 })),
+  })
+  const chosenReady = boardIds.length > 0 && chosen.every((c) => !!c.data)
+  const chosenStamp = chosen.map((c) => c.dataUpdatedAt).join(',')
   const options = useMemo(() => {
     const people = new Map<string, Member>()
     const labels = new Map<string, string>()
     const statuses = new Map<string, string>()
     for (const i of raw ?? []) {
+      if (boardIds.length && !boardIds.includes(i.board_id)) continue
       for (const p of i.people) people.set(p.user_id, { ...p, role_id: '' })
       for (const l of i.labels) labels.set(l.name, l.color)
       statuses.set(i.status_name ?? '', i.status_color ?? '#d4d4d8')
     }
+    if (boardIds.length) {
+      for (const c of chosen) {
+        for (const m of c.data?.members ?? []) people.set(m.user_id, { ...m, role_id: '' })
+        for (const l of c.data?.labels ?? []) labels.set(l.name, l.color)
+        for (const s of c.data?.statuses ?? []) statuses.set(s.name, s.color)
+      }
+      if (chosenReady) statuses.set('', '#d4d4d8')
+    }
     return { people: [...people.values()].sort((a, b) => a.display_name.localeCompare(b.display_name)), labels, statuses }
-  }, [raw])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [raw, boardIds, chosenStamp, chosenReady])
+  // a choice the chosen boards don't have would quietly hide everything: drop it when the boards change
+  useEffect(() => {
+    if (!chosenReady) return
+    const ids = new Set(options.people.map((p) => p.user_id))
+    setF((cur) => {
+      const people = cur.people.filter((u) => ids.has(u))
+      const labels = cur.labels.filter((n) => options.labels.has(n))
+      const statuses = cur.statuses.filter((n) => options.statuses.has(n))
+      return people.length === cur.people.length && labels.length === cur.labels.length && statuses.length === cur.statuses.length ? cur : { ...cur, people, labels, statuses }
+    })
+  }, [chosenReady, options, setF])
 
   const items = useMemo<CalItem[]>(
     () =>
