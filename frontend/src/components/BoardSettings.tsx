@@ -1,3 +1,4 @@
+import { LabelsPicker, PeoplePicker } from './ChosenPickers'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Archive, ArchiveRestore, Trash, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, ShieldCheck, Copy, Download, Globe, RefreshCw, Columns3, LayoutTemplate, MessageSquare, Paperclip, Pencil, Plus, Search, Settings2, SquareStack, Timer, Trash2, Users } from 'lucide-react'
@@ -17,7 +18,7 @@ import { useNavigate } from 'react-router'
 import { api } from '../lib/api'
 import { useMe } from '../lib/auth'
 import type { BoardHelpers } from '../lib/board'
-import { autoAssignOf, type AutoAssign, type CardTemplate, type List, type Member, type Role, type UserBrief } from '../lib/types'
+import { autoAssignOf, type AutoAssign, type CardTemplate, type List, type Role, type UserBrief } from '../lib/types'
 import { toast, toastError, toastSuccess } from './toast'
 import { copyText } from '../lib/clipboard'
 import { DROP, MItem, MSep } from './menu'
@@ -310,7 +311,7 @@ function AutoAssignSetting({ b, boardId, can }: { b: BoardHelpers; boardId: stri
           </label>
           <div>
             <div className="mb-1 text-xs text-muted">{t('autoAssign.people')}</div>
-            <MemberToggles members={b.data!.members} value={a.user_ids} disabled={!can} onChange={(user_ids) => save({ user_ids })} />
+            <PeoplePicker members={b.data!.members} value={a.user_ids} disabled={!can} onChange={(user_ids) => save({ user_ids })} />
           </div>
           {!a.creator && !a.user_ids.length && <p className="text-xs text-amber-700 dark:text-amber-400">{t('autoAssign.nobody')}</p>}
           <p className="text-xs text-muted">{t('autoAssign.templatesWin')}</p>
@@ -321,32 +322,6 @@ function AutoAssignSetting({ b, boardId, can }: { b: BoardHelpers; boardId: stri
 }
 
 /** Board members as toggle chips (avatar + name). */
-function MemberToggles({ members, value, onChange, disabled }: { members: Member[]; value: string[]; onChange: (ids: string[]) => void; disabled?: boolean }) {
-  return (
-    <div className="flex flex-wrap gap-1">
-      {members.map((m) => {
-        const on = value.includes(m.user_id)
-        return (
-          <button
-            type="button"
-            key={m.user_id}
-            disabled={disabled}
-            aria-pressed={on}
-            onClick={() => onChange(on ? value.filter((x) => x !== m.user_id) : [...value, m.user_id])}
-            className={clsx(
-              'flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-xs cursor-pointer disabled:cursor-default disabled:opacity-60',
-              on ? 'border-accent bg-accent/10 font-medium' : 'border-line text-muted hover:bg-black/5 dark:hover:bg-white/5',
-            )}
-          >
-            <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={18} />
-            {m.display_name}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
 function Members({ b, boardId }: { b: BoardHelpers; boardId: string }) {
   const { t } = useTranslation()
   const { data: me } = useMe()
@@ -1197,27 +1172,12 @@ export function TemplateEditor({ b, boardId, template, onClose }: { b: BoardHelp
           {data.labels.length > 0 && (
             <div>
               <div className="mb-1 text-xs font-medium text-muted">{t('card.labels')}</div>
-              <div className="flex flex-wrap gap-1">
-                {data.labels.map((l) => {
-                  const on = f.label_ids.includes(l.id)
-                  return (
-                    <button
-                      type="button"
-                      key={l.id}
-                      onClick={() => setF({ ...f, label_ids: on ? f.label_ids.filter((x) => x !== l.id) : [...f.label_ids, l.id] })}
-                      className={'rounded px-2 py-0.5 text-xs cursor-pointer ' + (on ? 'text-white' : 'border border-line text-muted')}
-                      style={on ? { background: l.color } : undefined}
-                    >
-                      {l.name}
-                    </button>
-                  )
-                })}
-              </div>
+              <LabelsPicker labels={data.labels} value={f.label_ids} onChange={(label_ids) => setF({ ...f, label_ids })} />
             </div>
           )}
           <div>
             <div className="mb-1 text-xs font-medium text-muted">{t('card.assignees')}</div>
-            <MemberToggles members={data.members} value={f.assignee_ids} onChange={(assignee_ids) => setF({ ...f, assignee_ids })} />
+            <PeoplePicker members={data.members} value={f.assignee_ids} onChange={(assignee_ids) => setF({ ...f, assignee_ids })} />
             <p className="mt-1 text-xs text-muted">{autoAssignOf(data.board).enabled ? t('templates.assigneesHintAuto') : t('templates.assigneesHint')}</p>
           </div>
           <Field label={t('templates.dueDays')} hint={t('templates.dueDaysHint')}>
