@@ -362,3 +362,53 @@ body {
 .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: color-mix(in srgb, var(--color-accent) 18%, transparent); color: var(--text); }
 .cm-tooltip-autocomplete .cm-completionDetail { color: var(--muted); font-style: normal; margin-left: 8px; }
 .cm-tooltip-autocomplete .cm-completionMatchedText { text-decoration: none; font-weight: 600; }
+
+/* leading spaces of an indented line (see livePreview): a fixed width, so 4 spaces are 2em wide */
+.lp-editor .cm-lp-indent {
+  display: inline-block;
+  white-space: pre;
+  overflow: hidden;
+  vertical-align: top;
+}
+
+/* folding (Obsidian-style): an arrow in the left margin, a small pill where text is folded away */
+.lp-editor .cm-gutters {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  margin-left: -12px;
+  width: 12px;
+}
+.lp-editor .cm-foldGutter .cm-gutterElement {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  line-height: 1.65;
+  cursor: pointer;
+}
+.cm-lp-fold {
+  font-size: 17px;
+  line-height: inherit;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.cm-lp-fold.closed {
+  opacity: 0.9;
+}
+.lp-editor:hover .cm-lp-fold.open,
+.lp-editor .cm-foldGutter .cm-gutterElement:hover .cm-lp-fold {
+  opacity: 0.7;
+}
+.cm-lp-folded {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--muted) 20%, transparent);
+  color: var(--muted);
+  cursor: pointer;
+}
+@media (hover: none) {
+  .cm-lp-fold.open {
+    opacity: 0.45;
+  }
+}
