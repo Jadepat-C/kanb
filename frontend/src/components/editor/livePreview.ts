@@ -6,6 +6,22 @@
 import { syntaxTree } from '@codemirror/language'
 import { EditorState, Facet, StateEffect, StateField, type Range } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
+import { createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { balancedHtml, safeStyle } from '../../lib/mdSafe'
+import { Markdown } from '../Markdown'
+
+/** inline HTML tags drawn as formatting (the tags hide while the cursor is away) */
+const INLINE_HTML = new Set(['span', 'mark', 'u'])
+
+class BreakWidget extends WidgetType {
+  eq() {
+    return true
+  }
+  toDOM() {
+    return document.createElement('br')
+  }
+}
 
 class CheckboxWidget extends WidgetType {
   readonly checked: boolean
@@ -102,6 +118,8 @@ const mark = (cls: string, attrs?: Record<string, string>) => Decoration.mark({ 
 
 function build(view: EditorView): DecorationSet {
   const { state } = view
+  // <span style="…">…</span>, <mark>, <u>: the opening tags waiting for their closing one, per surrounding block
+  const htmlOpen = new Map<number, { name: string; from: number; to: number; style: string | null }[]>()
   const focused = view.hasFocus
   const sel = state.selection.ranges
   const touches = (from: number, to: number) => focused && sel.some((r) => r.from <= to && r.to >= from)
@@ -185,6 +203,37 @@ function build(view: EditorView): DecorationSet {
               if (url) out.push(Decoration.replace({ widget: new ImageWidget(state.sliceDoc(url.from, url.to), alt) }).range(node.from, node.to))
             }
             return false
+          }
+          case 'HTMLTag': {
+            const text = state.sliceDoc(node.from, node.to)
+            const tag = /^<(\/)?([a-zA-Z][a-zA-Z0-9-]*)/.exec(text)
+            const name = tag?.[2].toLowerCase() ?? ''
+            if (tag && name === 'br' && !tag[1]) {
+              // <br> is a line break while the cursor is away from it
+              if (!touches(node.from, node.to)) out.push(Decoration.replace({ widget: new BreakWidget() }).range(node.from, node.to))
+              return
+            }
+            if (!tag || !INLINE_HTML.has(name)) return
+            const key = node.node.parent?.from ?? -1
+            const open = htmlOpen.get(key) ?? []
+            htmlOpen.set(key, open)
+            if (!tag[1]) {
+              if (text.endsWith('/>')) return
+              const sm = /\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(text)
+              open.push({ name, from: node.from, to: node.to, style: sm ? (sm[1] ?? sm[2]) : null })
+              return
+            }
+            const start = open.pop()
+            if (!start || start.name !== name) {
+              open.length = 0
+              return
+            }
+            const style = safeStyle(start.style)
+            // a <span> needs a valid colour style, else it stays as written (so a mistake is visible)
+            if ((name === 'span' && !style) || touches(start.from, node.to)) return
+            out.push(hide.range(start.from, start.to), hide.range(node.from, node.to))
+            if (node.from > start.to) out.push(mark(`cm-lp-html cm-lp-html-${name}`, style ? { style } : undefined).range(start.to, node.from))
+            return
           }
           case 'Blockquote': {
             eachLine(node.from, node.to, 'cm-lp-quote')
@@ -468,3 +517,78 @@ const tableField = StateField.define<DecorationSet>({
 
 /** GFM tables render as real tables; the Markdown source shows while the cursor is inside the table. */
 export const liveTables = [focusField, EditorView.focusChangeEffect.of((_s, focusing) => setFocus.of(focusing)), tableField]
+
+// ---------- HTML blocks ----------
+// A block of HTML (<div>, <details>, <table> …) is drawn by the same renderer as everywhere else (same sanitizing); its
+// source shows while the cursor is inside. A block whose tags don't open and close properly is left as source.
+
+class HtmlBlockWidget extends WidgetType {
+  readonly source: string
+  constructor(source: string) {
+    super()
+    this.source = source
+  }
+  eq(o: HtmlBlockWidget) {
+    return o.source === this.source
+  }
+  toDOM(view: EditorView) {
+    const wrap = document.createElement('div')
+    wrap.className = 'cm-lp-htmlblock md-host'
+    const root = createRoot(wrap)
+    roots.set(wrap, root)
+    root.render(createElement(Markdown, { source: this.source }))
+    // the height is only known once React has drawn it
+    requestAnimationFrame(() => view.requestMeasure())
+    setTimeout(() => view.requestMeasure(), 150)
+    wrap.addEventListener('mousedown', (e) => {
+      const link = (e.target as HTMLElement).closest('a')
+      if (link && !view.state.readOnly) return // links open normally
+      if (view.state.readOnly) return
+      e.preventDefault()
+      view.dispatch({ selection: { anchor: view.posAtDOM(wrap) } })
+      view.focus()
+    })
+    return wrap
+  }
+  destroy(dom: HTMLElement) {
+    const root = roots.get(dom)
+    roots.delete(dom)
+    // not while the editor is in the middle of an update
+    queueMicrotask(() => root?.unmount())
+  }
+  ignoreEvent() {
+    return true
+  }
+}
+const roots = new WeakMap<HTMLElement, Root>()
+
+function htmlBlockDecorations(state: EditorState): DecorationSet {
+  const focused = state.field(focusField)
+  const sel = state.selection.ranges
+  const out: Range<Decoration>[] = []
+  syntaxTree(state).iterate({
+    enter: (node) => {
+      if (node.name !== 'HTMLBlock') return
+      const from = state.doc.lineAt(node.from).from
+      const to = state.doc.lineAt(node.to).to
+      const src = state.sliceDoc(from, to)
+      const editing = focused && sel.some((r) => r.from <= to && r.to >= from)
+      if (!editing && balancedHtml(src)) out.push(Decoration.replace({ widget: new HtmlBlockWidget(src), block: true }).range(from, to))
+      return false
+    },
+  })
+  return Decoration.set(out, true)
+}
+
+const htmlBlockField = StateField.define<DecorationSet>({
+  create: htmlBlockDecorations,
+  update(deco, tr) {
+    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setFocus)) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) {
+      return htmlBlockDecorations(tr.state)
+    }
+    return deco
+  },
+  provide: (f) => EditorView.decorations.from(f),
+})
+
+export const liveHtmlBlocks = [htmlBlockField]

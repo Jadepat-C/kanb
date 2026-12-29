@@ -1,11 +1,38 @@
 import clsx from 'clsx'
-import { memo } from 'react'
+import { memo, useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
-import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
+import rehypeRaw from 'rehype-raw'
+import rehypeSanitize from 'rehype-sanitize'
 import remarkGfm from 'remark-gfm'
+import type { PluggableList } from 'unified'
+import { rehypeVisibleUnknownHtml, schema } from '../lib/mdSafe'
 
-// Sanitized (no raw HTML, no scripts, no data: URLs). Relative /api/files/... images are allowed.
-const schema = { ...defaultSchema }
+// Raw HTML is accepted like in Obsidian, but only the tags in lib/mdSafe.ts and always sanitized (no scripts, handlers or
+// classes; styles only as plain text and background colours). Tags we don't accept stay visible as text.
+// Relative /api/files/... images are allowed.
+const REMARK = [remarkGfm]
+const REHYPE: PluggableList = [rehypeVisibleUnknownHtml, rehypeRaw, [rehypeSanitize, schema]]
+
+// Code highlighting is loaded the first time a code block with a language is shown (it is a big chunk).
+let highlight: PluggableList | null = null
+let loading: Promise<void> | null = null
+const wantsHighlight = (md: string) => /(^|\n)[ \t]*(```|~~~)[ \t]*[\w+#.-]/.test(md)
+function useHighlight(source: string): PluggableList {
+  const want = wantsHighlight(source)
+  const [, bump] = useState(0)
+  useEffect(() => {
+    if (!want || highlight) return
+    loading ??= import('rehype-highlight').then((m) => {
+      highlight = [[m.default, { detect: false, ignoreMissing: true }]]
+    })
+    let live = true
+    void loading.then(() => live && bump((n) => n + 1))
+    return () => {
+      live = false
+    }
+  }, [want])
+  return want && highlight ? highlight : []
+}
 
 type HastNode = { type: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[] }
 
@@ -47,12 +74,14 @@ export const Markdown = memo(function Markdown({
   /** serve this card's pictures and files from here instead of /api/files (a public board link) */
   fileBase?: string
 }) {
+  const hl = useHighlight(source)
   const file = (url: unknown) => (fileBase && typeof url === 'string' && url.startsWith('/api/files/') ? fileBase + url.slice('/api/files'.length) : (url as string | undefined))
   return (
     <div className={clsx('md prose prose-sm max-w-none dark:prose-invert', compact && 'md-compact', className)}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[[rehypeSanitize, schema], rehypeTaskIndex]}
+        remarkPlugins={REMARK}
+        remarkRehypeOptions={{ allowDangerousHtml: true }}
+        rehypePlugins={[...REHYPE, rehypeTaskIndex, ...hl]}
         components={{
           a: ({ node: _n, ...p }) => <a {...p} href={file(p.href)} target="_blank" rel="noopener noreferrer" />,
           img: ({ node: _n, ...p }) => <img {...p} src={file(p.src)} loading="lazy" />,

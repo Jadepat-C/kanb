@@ -20,6 +20,9 @@ need configuration changes or break your data, and the image tag `:1` follows th
 - **Swimlanes by assignee show a card in every assignee's lane.** A card assigned to two people used to appear only
   under the first of them. Dragging it out of one person's lane takes that person off the card (the others stay);
   dragging it to *Unassigned* removes everyone. Lanes by label, priority, status and department are unchanged.
+- **Description checkboxes tick with one click.** The box was disabled for a moment after opening a card, and a tick
+  put the cursor in the line and showed its raw Markdown. A tick no longer moves the cursor, and two ticks in a row
+  (across an autosave) no longer undo each other.
 
 ### Changed
 - **Dates and times follow each person.** Picking a start or due date no longer fills in a time: leave the time empty
@@ -64,6 +67,17 @@ need configuration changes or break your data, and the image tag `:1` follows th
   you can pick several in a row.
 - **Help page** (account menu → Help): a short tour of Kanb in English and Thai, replacing the tutorial board. The
   Boards page links to it.
+
+- **HTML in descriptions and comments, like Obsidian.** `<span style="color:red">`, `<mark>` (highlight), `<u>`,
+  `<br>`, `<details>`, `<div>` and tables written as HTML now show formatted, in the editor and everywhere a
+  description is shown. Only a fixed set of tags is accepted, and styles only for text and background colour: scripts,
+  handlers, classes, `position`, `url()` and the like never run. Anything else stays visible as text, so `Vec<Uuid>`
+  or `<name>` read as typed. Emails, chat messages and search results show the text without the markup.
+- **Text colour and highlight buttons in the editor toolbar.** Pick a colour for the selection (or the word at the
+  cursor), or take it off. Each line is coloured after its list/quote/heading marker, a new colour replaces the old
+  one, and code blocks and table rows are left alone.
+- **Code blocks are coloured by language** in the editor and in the rendered view (`rust`, `js`, `python`, `sql`,
+  `yaml` and more), in light and dark.
 
 ### Removed
 - `POST /api/me/tutorial` and the "Add tutorial board" menu item.

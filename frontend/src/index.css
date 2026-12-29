@@ -157,6 +157,40 @@ body {
   margin: 0.25em 0;
 }
 
+/* highlighted code: the same colours in the rendered view (highlight.js classes) and the editor (@lezer/highlight classes) */
+.md, .cm-lp-codeblock {
+  --hl-keyword: #7c3aed; --hl-string: #15803d; --hl-number: #b45309; --hl-comment: #6b7686;
+  --hl-title: #1d4ed8; --hl-attr: #b91c1c; --hl-type: #0f766e; --hl-add: #15803d; --hl-del: #b91c1c;
+}
+.dark .md, .dark .cm-lp-codeblock {
+  --hl-keyword: #c4b5fd; --hl-string: #86efac; --hl-number: #fdba74; --hl-comment: #94a3b8;
+  --hl-title: #93c5fd; --hl-attr: #fca5a5; --hl-type: #5eead4; --hl-add: #86efac; --hl-del: #fca5a5;
+}
+.md pre code .hljs-keyword, .md pre code .hljs-selector-tag, .md pre code .hljs-built_in, .md pre code .hljs-doctag,
+.cm-lp-codeblock .tok-keyword, .cm-lp-codeblock .tok-operatorKeyword, .cm-lp-codeblock .tok-modifier { color: var(--hl-keyword); }
+.md pre code .hljs-string, .md pre code .hljs-regexp, .md pre code .hljs-template-variable,
+.cm-lp-codeblock .tok-string, .cm-lp-codeblock .tok-string2 { color: var(--hl-string); }
+.md pre code .hljs-number, .md pre code .hljs-literal, .md pre code .hljs-symbol, .md pre code .hljs-bullet,
+.cm-lp-codeblock .tok-number, .cm-lp-codeblock .tok-bool, .cm-lp-codeblock .tok-atom { color: var(--hl-number); }
+.md pre code .hljs-comment, .md pre code .hljs-quote, .md pre code .hljs-meta,
+.cm-lp-codeblock .tok-comment { color: var(--hl-comment); font-style: italic; }
+.md pre code .hljs-title, .md pre code .hljs-section, .md pre code .hljs-function,
+.cm-lp-codeblock .tok-variableName.tok-definition, .cm-lp-codeblock .tok-propertyName.tok-definition { color: var(--hl-title); }
+.md pre code .hljs-attr, .md pre code .hljs-attribute, .md pre code .hljs-variable, .md pre code .hljs-name,
+.cm-lp-codeblock .tok-propertyName, .cm-lp-codeblock .tok-attributeName { color: var(--hl-attr); }
+.md pre code .hljs-type, .md pre code .hljs-class, .md pre code .hljs-params,
+.cm-lp-codeblock .tok-typeName, .cm-lp-codeblock .tok-className { color: var(--hl-type); }
+.md pre code .hljs-addition { color: var(--hl-add); }
+.md pre code .hljs-deletion { color: var(--hl-del); }
+.md pre code .hljs-emphasis { font-style: italic; }
+.md pre code .hljs-strong { font-weight: 700; }
+
+/* HTML in descriptions: colours and highlights (<span style>, <mark>), <u> */
+.md mark, .cm-lp-html-mark { background: rgba(255, 212, 0, 0.35); color: inherit; border-radius: 3px; padding: 0 0.1em; }
+.md u, .cm-lp-html-u { text-decoration: underline; text-underline-offset: 2px; }
+.md span[style], .cm-lp-html-span { border-radius: 3px; }
+.cm-lp-htmlblock { margin: 4px 0; cursor: text; }
+
 /* ---------- live-preview Markdown editor (Obsidian-style) ---------- */
 .lp-editor .cm-editor {
   background: transparent;

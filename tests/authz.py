@@ -577,7 +577,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, calendar_filters_flow, time_zone_flow, recurring_dates_flow, description_diff_flow, tokens_flow, getting_started_flow):
+        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, calendar_filters_flow, time_zone_flow, recurring_dates_flow, description_diff_flow, html_text_flow, tokens_flow, getting_started_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1288,6 +1288,38 @@ def description_diff_flow(w: World, f: dict):
     x = w.people["outsider"]
     st, _ = x.call("GET", f"/cards/{c}/timeline")
     expect("an outsider can't read the history", st in (403, 404))
+    return n[0], problems
+
+
+def html_text_flow(w: World, f: dict):
+    """HTML in descriptions and comments is stored as written, and plain-text places (search results, notification
+    text) show it without the markup, so "<span style=...>" never reads as text there."""
+    expect, problems, n = checker("html in text")
+    o, e = w.people["owner"], w.people["editor"]
+    B = o.ok("POST", "/boards", {"name": "authz html " + RUN, "description": "", "lists": ["L"]})
+    D = o.ok("GET", f"/boards/{B['id']}")
+    role = next(r["id"] for r in D["roles"] if r["name"] == "Editor")
+    o.ok("POST", f"/boards/{B['id']}/members", {"user_id": e.id, "role_id": role})
+    c = o.ok("POST", f"/lists/{D['lists'][0]['id']}/cards", {"title": "authz html card"})["id"]
+    desc = 'zebrastripe <span style="color:#e03131">red</span> <mark>marked</mark> Vec<Uuid> <script>alert(1)</script>'
+    o.ok("PATCH", f"/cards/{c}", {"description": desc})
+    expect("the description is stored exactly as written", o.ok("GET", f"/cards/{c}")["card"]["description"] == desc)
+    hit = next((h for h in o.ok("GET", "/search?q=zebrastripe")["cards"] if h["id"] == c), None)
+    expect("search finds the card", hit is not None)
+    if hit:
+        sn = hit["snippet"]
+        expect("the search snippet has no span/mark markup", "<span" not in sn and "<mark" not in sn and "</" not in sn.replace("</script>", ""))
+        expect("the search snippet keeps the text and unknown tags (Vec<Uuid>)", "red" in sn and "marked" in sn and "Vec<Uuid>" in sn)
+    # a mention in a comment: the notification text is plain
+    cm = e.ok("POST", f"/cards/{c}/comments", {"body": f'@{o.name} look <span style="color:blue">here</span><br>now'})
+    stored = [i for i in o.ok("GET", f"/cards/{c}/timeline") if i.get("type") == "comment"]
+    expect("the comment is stored as written", any(i.get("body") == '@' + o.name + ' look <span style="color:blue">here</span><br>now' for i in stored))
+    items = o.ok("GET", "/notifications")
+    items = items.get("items", items) if isinstance(items, dict) else items
+    mine = [i for i in items if i.get("card_id") == c and "snippet" in json.dumps(i.get("data") or {})]
+    expect("a notification arrived for the mention", bool(mine))
+    expect("its text has no markup", all("<span" not in json.dumps(i["data"]) and "<br" not in json.dumps(i["data"]) for i in mine))
+    expect("its text reads normally", any("look here now" in json.dumps(i["data"]) for i in mine))
     return n[0], problems
 
 

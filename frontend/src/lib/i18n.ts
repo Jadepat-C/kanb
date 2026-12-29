@@ -136,6 +136,8 @@ const en = {
   editor: {
     heading: 'Heading', bold: 'Bold', italic: 'Italic', strike: 'Strikethrough', code: 'Inline code', link: 'Link',
     bullets: 'Bulleted list', numbers: 'Numbered list', tasks: 'Checklist', quote: 'Quote', codeBlock: 'Code block', rule: 'Divider', table: 'Table', column: 'Column',
+    textColor: 'Text colour', highlight: 'Highlight', noColor: 'No colour', noHighlight: 'No highlight',
+    colors: { red: 'Red', orange: 'Orange', green: 'Green', blue: 'Blue', purple: 'Purple', gray: 'Gray', yellow: 'Yellow', pink: 'Pink' },
     saving: 'Saving…', saved: 'Saved', unsaved: 'Unsaved changes', saveFailed: 'Not saved, retrying…',
     placeholder: 'Write in Markdown… paste images, type - [ ] for a checklist',
   },
@@ -934,6 +936,8 @@ const th: Dict = {
   editor: {
     heading: 'หัวข้อ', bold: 'ตัวหนา', italic: 'ตัวเอียง', strike: 'ขีดฆ่า', code: 'โค้ด', link: 'ลิงก์',
     bullets: 'รายการจุด', numbers: 'รายการตัวเลข', tasks: 'เช็กลิสต์', quote: 'อ้างอิง', codeBlock: 'บล็อกโค้ด', rule: 'เส้นคั่น', table: 'ตาราง', column: 'คอลัมน์',
+    textColor: 'สีตัวอักษร', highlight: 'ไฮไลต์', noColor: 'ไม่มีสี', noHighlight: 'ไม่ไฮไลต์',
+    colors: { red: 'แดง', orange: 'ส้ม', green: 'เขียว', blue: 'น้ำเงิน', purple: 'ม่วง', gray: 'เทา', yellow: 'เหลือง', pink: 'ชมพู' },
     saving: 'กำลังบันทึก…', saved: 'บันทึกแล้ว', unsaved: 'ยังไม่บันทึก', saveFailed: 'บันทึกไม่สำเร็จ กำลังลองใหม่…',
     placeholder: 'เขียนด้วย Markdown… วางรูปได้ พิมพ์ - [ ] เพื่อสร้างเช็กลิสต์',
   },

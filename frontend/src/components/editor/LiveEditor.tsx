@@ -1,6 +1,9 @@
 import { autocompletion, type CompletionContext } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { languages } from '@codemirror/language-data'
+import { syntaxHighlighting } from '@codemirror/language'
+import { classHighlighter } from '@lezer/highlight'
 import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state'
 import { drawSelection, EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/view'
 import clsx from 'clsx'
@@ -8,22 +11,25 @@ import {
   Bold,
   Code,
   Heading,
+  Highlighter,
   Italic,
   Link,
   List,
   ListChecks,
   ListOrdered,
   Minus,
+  Palette,
   Quote,
   SquareCode,
   Strikethrough,
   Table,
 } from 'lucide-react'
-import { forwardRef, useEffect, useImperativeHandle, useRef, type ReactNode } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fileUrl } from '../../lib/api'
 import { toast, toastError } from '../toast'
-import { livePreview, liveTables, readOnlyLinks } from './livePreview'
+import { applyColor, HIGHLIGHT_COLORS, TEXT_COLORS, type ColorKind } from './htmlFormat'
+import { liveHtmlBlocks, livePreview, liveTables, readOnlyLinks } from './livePreview'
 
 export type Uploader = (file: File, inline: boolean, onProgress: (pct: number) => void) => Promise<{ id: string; filename: string }>
 
@@ -34,6 +40,73 @@ export interface LiveEditorHandle {
 }
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']
+
+/** A toolbar button that opens a small palette: pick a colour, or none to take it off. */
+function ColorMenu({ kind, icon, title, none, colors, apply }: {
+  kind: ColorKind
+  icon: ReactNode
+  title: string
+  none: string
+  colors: readonly { key: string; value: string }[]
+  apply: (value: string | null) => void
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('mousedown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+  const pick = (v: string | null) => {
+    apply(v)
+    setOpen(false)
+  }
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        title={title}
+        aria-haspopup="true"
+        aria-expanded={open}
+        data-testid={`editor-${kind}`}
+        onMouseDown={(e) => e.preventDefault() /* keep the editor's selection */}
+        onClick={() => setOpen((o) => !o)}
+        className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-[var(--text)] dark:hover:bg-white/10 cursor-pointer"
+      >
+        {icon}
+      </button>
+      {open && (
+        <div role="menu" className="absolute left-0 top-full z-20 mt-1 flex items-center gap-1.5 rounded-lg border border-line bg-surface p-1.5 shadow-lg" onMouseDown={(e) => e.preventDefault()}>
+          {colors.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              role="menuitem"
+              title={t(`editor.colors.${c.key}`)}
+              aria-label={t(`editor.colors.${c.key}`)}
+              data-testid={`editor-${kind}-${c.key}`}
+              onClick={() => pick(c.value)}
+              className="grid h-6 w-6 cursor-pointer place-items-center rounded-full border border-line text-[11px] font-semibold"
+              style={kind === 'color' ? { background: c.value } : { background: c.value, color: 'var(--text)' }}
+            >
+              {kind === 'highlight' ? 'A' : ''}
+            </button>
+          ))}
+          <button type="button" role="menuitem" title={none} aria-label={none} data-testid={`editor-${kind}-none`} onClick={() => pick(null)} className="grid h-6 w-6 cursor-pointer place-items-center rounded-full border border-line text-muted">
+            ⃠
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
 
 // ---------- formatting commands (used by toolbar + shortcuts) ----------
 
@@ -215,7 +288,9 @@ export const LiveEditor = forwardRef<
           history(),
           drawSelection(),
           EditorView.lineWrapping,
-          markdown({ base: markdownLanguage }), // GFM; Enter continues lists, Backspace removes markers
+          // GFM; Enter continues lists, Backspace removes markers; code blocks are coloured by their language (loaded when needed)
+          markdown({ base: markdownLanguage, codeLanguages: languages }),
+          syntaxHighlighting(classHighlighter),
           // @mention suggestions (listed first so its Enter/Escape win over the editor's own keys)
           autocompletion({
             override: [
@@ -236,6 +311,7 @@ export const LiveEditor = forwardRef<
           }),
           livePreview,
           liveTables,
+          liveHtmlBlocks,
           readOnlyLinks,
           cmPlaceholder(props.placeholder ?? ''),
           roCompartment.current.of([EditorState.readOnly.of(!!props.readOnly), EditorView.editable.of(!props.readOnly)]),
@@ -331,6 +407,8 @@ export const LiveEditor = forwardRef<
               {tool.icon}
             </button>
           ))}
+          <ColorMenu kind="color" icon={<Palette size={15} />} title={t('editor.textColor')} none={t('editor.noColor')} colors={TEXT_COLORS} apply={(v) => viewRef.current && applyColor(viewRef.current, 'color', v)} />
+          <ColorMenu kind="highlight" icon={<Highlighter size={15} />} title={t('editor.highlight')} none={t('editor.noHighlight')} colors={HIGHLIGHT_COLORS} apply={(v) => viewRef.current && applyColor(viewRef.current, 'highlight', v)} />
           <div className="ml-auto flex items-center gap-2 pr-1 text-xs text-muted">{props.toolbarExtra}</div>
         </div>
       )}
