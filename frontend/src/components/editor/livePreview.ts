@@ -420,6 +420,11 @@ function renderInline(text: string, parent: HTMLElement) {
   }
 }
 
+/** Called when a rendered table is clicked: open the table grid for the Markdown between from and to (the editor provides it). */
+export const tableEditor = Facet.define<(range: { from: number; to: number }, source: string) => void, ((range: { from: number; to: number }, source: string) => void) | null>({
+  combine: (v) => v[0] ?? null,
+})
+
 class TableWidget extends WidgetType {
   readonly source: string
   constructor(source: string) {
@@ -465,6 +470,11 @@ class TableWidget extends WidgetType {
       if (view.state.readOnly) return
       e.preventDefault()
       const pos = view.posAtDOM(wrap)
+      const edit = view.state.facet(tableEditor)
+      if (edit) {
+        edit({ from: pos, to: pos + this.source.length }, this.source)
+        return
+      }
       view.dispatch({ selection: { anchor: pos } })
       view.focus()
     })

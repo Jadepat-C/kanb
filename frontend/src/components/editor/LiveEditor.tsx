@@ -29,8 +29,9 @@ import { useTranslation } from 'react-i18next'
 import { fileUrl } from '../../lib/api'
 import { toast, toastError } from '../toast'
 import { applyColor, HIGHLIGHT_COLORS, TEXT_COLORS, type ColorKind } from './htmlFormat'
-import { liveHtmlBlocks, livePreview, liveTables, readOnlyLinks } from './livePreview'
-import { fromClipboard, serialize, type TableModel } from './tableModel'
+import { liveHtmlBlocks, livePreview, liveTables, readOnlyLinks, tableEditor } from './livePreview'
+import { TableGrid } from './TableGrid'
+import { fromClipboard, parseMarkdown, serialize, type TableModel } from './tableModel'
 
 export type Uploader = (file: File, inline: boolean, onProgress: (pct: number) => void) => Promise<{ id: string; filename: string }>
 
@@ -180,19 +181,6 @@ function insertBlock(view: EditorView, text: string, cursorOffset: number) {
   return true
 }
 
-/** Inserts a 2×1 table on its own lines and selects the first header so typing replaces it. */
-function insertTable(view: EditorView, h1: string, h2: string) {
-  const r = view.state.selection.main
-  const line = view.state.doc.lineAt(r.head)
-  const at = line.text.trim() ? line.to : line.from
-  const lead = line.text.trim() ? '\n\n' : at > 0 && view.state.doc.lineAt(at - 1).text.trim() ? '\n' : ''
-  const table = `| ${h1} | ${h2} |\n| --- | --- |\n|  |  |\n`
-  const start = at + lead.length + 2
-  view.dispatch({ changes: { from: at, insert: lead + table }, selection: { anchor: start, head: start + h1.length } })
-  view.focus()
-  return true
-}
-
 // ---------- pasting a table ----------
 
 /** A pasted table that was turned into Markdown: Ctrl+Z puts back the text as it was pasted, before undoing anything else. */
@@ -209,8 +197,13 @@ const lineEmpty = (doc: Text, n: number) => n < 1 || n > doc.lines || !doc.line(
 
 /** Replaces the selection with the table, as its own block with a blank line around it. */
 function pasteTable(view: EditorView, model: TableModel, plain: string) {
+  return placeTable(view, model, view.state.selection.main.from, view.state.selection.main.to, plain)
+}
+
+/** Writes the table over [from, to) as its own block with a blank line around it; `plain` (what was pasted) enables Ctrl+Z to restore it. */
+function placeTable(view: EditorView, model: TableModel, from: number, to: number, plain?: string) {
   const { state } = view
-  const r = state.selection.main
+  const r = { from, to }
   const first = state.doc.lineAt(r.from)
   const last = state.doc.lineAt(r.to)
   const before = state.sliceDoc(first.from, r.from).trim()
@@ -219,8 +212,9 @@ function pasteTable(view: EditorView, model: TableModel, plain: string) {
   const table = serialize(model)
   const tail = after ? '\n\n' : '\n'
   const insert = lead + table + tail
-  pastedTables.set(view, { at: r.from, replaced: state.sliceDoc(r.from, r.to), from: r.from + lead.length, to: r.from + lead.length + table.length, table, plain })
-  view.dispatch({ changes: { from: r.from, to: r.to, insert }, selection: { anchor: r.from + insert.length }, userEvent: 'input.paste.table', scrollIntoView: true })
+  if (plain !== undefined) pastedTables.set(view, { at: r.from, replaced: state.sliceDoc(r.from, r.to), from: r.from + lead.length, to: r.from + lead.length + table.length, table, plain })
+  view.dispatch({ changes: { from: r.from, to: r.to, insert }, selection: { anchor: r.from + insert.length }, userEvent: plain !== undefined ? 'input.paste.table' : 'input', scrollIntoView: true })
+  view.focus()
   return true
 }
 
@@ -274,6 +268,40 @@ export const LiveEditor = forwardRef<
   const { t } = useTranslation()
   const host = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
+  // the table grid: editing the table at [from, to) (whose Markdown was `source`), or a new table (no range)
+  const [grid, setGrid] = useState<{ from?: number; to?: number; source?: string; model: TableModel } | null>(null)
+  const [gridError, setGridError] = useState<string | null>(null)
+  const closeGrid = () => {
+    setGrid(null)
+    setGridError(null)
+    // after the dialog has given focus back to where it was
+    setTimeout(() => viewRef.current?.focus(), 60)
+  }
+  const newTable = (): TableModel => ({
+    header: [1, 2, 3].map((n) => `${t('editor.column')} ${n}`),
+    align: ['', '', ''],
+    rows: [['', '', ''], ['', '', '']],
+  })
+  const saveGrid = (model: TableModel) => {
+    const view = viewRef.current
+    if (!view || !grid) return
+    if (grid.from === undefined || grid.to === undefined || grid.source === undefined) {
+      placeTable(view, model, view.state.selection.main.from, view.state.selection.main.to)
+      return closeGrid()
+    }
+    // the text may have changed while the grid was open (someone else's edit, or yours): find the table again, never overwrite other text
+    let { from, to } = grid
+    if (view.state.sliceDoc(from, to) !== grid.source) {
+      const doc = view.state.doc.toString()
+      let best = -1
+      for (let i = doc.indexOf(grid.source); i >= 0; i = doc.indexOf(grid.source, i + 1)) if (best < 0 || Math.abs(i - from) < Math.abs(best - from)) best = i
+      if (best < 0) return setGridError(t('editor.tableChanged'))
+      from = best
+      to = best + grid.source.length
+    }
+    view.dispatch({ changes: { from, to, insert: serialize(model) }, userEvent: 'input' })
+    closeGrid()
+  }
   const propsRef = useRef(props)
   propsRef.current = props
   const roCompartment = useRef(new Compartment())
@@ -354,6 +382,10 @@ export const LiveEditor = forwardRef<
           livePreview,
           liveTables,
           liveHtmlBlocks,
+          tableEditor.of((range, source) => {
+            const model = parseMarkdown(source)
+            if (model) setGrid({ ...range, source, model })
+          }),
           readOnlyLinks,
           cmPlaceholder(props.placeholder ?? ''),
           roCompartment.current.of([EditorState.readOnly.of(!!props.readOnly), EditorView.editable.of(!props.readOnly)]),
@@ -440,8 +472,7 @@ export const LiveEditor = forwardRef<
     {
       icon: <Table size={15} />,
       title: t('editor.table'),
-      // cursor lands in the first header cell; the table renders once you click outside it
-      run: run((v) => insertTable(v, `${t('editor.column')} 1`, `${t('editor.column')} 2`)),
+      run: () => setGrid({ model: newTable() }),
     },
   ]
 
@@ -467,6 +498,29 @@ export const LiveEditor = forwardRef<
         </div>
       )}
       <div ref={host} className={clsx(!props.readOnly && 'px-3 py-2')} style={{ minHeight: props.minHeight }} onClick={() => !props.readOnly && viewRef.current?.focus()} />
+      {grid && (
+        <TableGrid
+          title={grid.source === undefined ? t('editor.tableNew') : t('editor.tableTitle')}
+          initial={grid.model}
+          error={gridError}
+          onSave={saveGrid}
+          onClose={closeGrid}
+          onMarkdown={
+            grid.source === undefined
+              ? undefined
+              : () => {
+                  const view = viewRef.current
+                  if (view && grid.from !== undefined) view.dispatch({ selection: { anchor: grid.from } })
+                  closeGrid()
+                }
+          }
+          onInsertAtCursor={(m) => {
+            const view = viewRef.current
+            if (view) placeTable(view, m, view.state.selection.main.from, view.state.selection.main.to)
+            closeGrid()
+          }}
+        />
+      )}
     </div>
   )
 })

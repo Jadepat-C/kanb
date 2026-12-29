@@ -85,6 +85,12 @@ need configuration changes or break your data, and the image tag `:1` follows th
   is pasted as usual, as is anything pasted into a code block. Ctrl+Z straight after a table paste gives back the
   text as it was copied.
 
+- **Edit tables in a grid, no Markdown needed.** Click a table in a description (or tap it on a phone), or use the
+  toolbar's table button for a new one: type in the cells, add or remove rows and columns, set a column's alignment.
+  Enter moves to the cell below, Shift+Enter breaks a line inside a cell, and `|` is escaped for you. "Edit as
+  Markdown" is still there. If the text changes while the grid is open the table is found again; if it was removed,
+  nothing is overwritten and you can insert your table at the cursor instead.
+
 ### Removed
 - `POST /api/me/tutorial` and the "Add tutorial board" menu item.
 

@@ -136,6 +136,11 @@ const en = {
   editor: {
     heading: 'Heading', bold: 'Bold', italic: 'Italic', strike: 'Strikethrough', code: 'Inline code', link: 'Link',
     bullets: 'Bulleted list', numbers: 'Numbered list', tasks: 'Checklist', quote: 'Quote', codeBlock: 'Code block', rule: 'Divider', table: 'Table', column: 'Column',
+    tableTitle: 'Edit table', tableNew: 'Insert table', tableHeader: 'Header', addRow: 'Add row', addColumn: 'Add column', addRowBelow: 'Insert a row below',
+    addColumnAfter: 'Insert a column to the right', deleteRow: 'Delete this row', deleteColumn: 'Delete this column', editMarkdown: 'Edit as Markdown',
+    tableHint: 'Enter: cell below · Shift+Enter: line break in a cell · Tab: next cell', insertAtCursor: 'Insert at the cursor instead',
+    tableChanged: 'The text changed while you were editing, so the table was not saved here.',
+    align: { label: 'Alignment', none: 'default', left: 'left', center: 'centre', right: 'right' },
     textColor: 'Text colour', highlight: 'Highlight', noColor: 'No colour', noHighlight: 'No highlight',
     colors: { red: 'Red', orange: 'Orange', green: 'Green', blue: 'Blue', purple: 'Purple', gray: 'Gray', yellow: 'Yellow', pink: 'Pink' },
     saving: 'Saving…', saved: 'Saved', unsaved: 'Unsaved changes', saveFailed: 'Not saved, retrying…',
@@ -936,6 +941,11 @@ const th: Dict = {
   editor: {
     heading: 'หัวข้อ', bold: 'ตัวหนา', italic: 'ตัวเอียง', strike: 'ขีดฆ่า', code: 'โค้ด', link: 'ลิงก์',
     bullets: 'รายการจุด', numbers: 'รายการตัวเลข', tasks: 'เช็กลิสต์', quote: 'อ้างอิง', codeBlock: 'บล็อกโค้ด', rule: 'เส้นคั่น', table: 'ตาราง', column: 'คอลัมน์',
+    tableTitle: 'แก้ไขตาราง', tableNew: 'แทรกตาราง', tableHeader: 'หัวคอลัมน์', addRow: 'เพิ่มแถว', addColumn: 'เพิ่มคอลัมน์', addRowBelow: 'แทรกแถวด้านล่าง',
+    addColumnAfter: 'แทรกคอลัมน์ทางขวา', deleteRow: 'ลบแถวนี้', deleteColumn: 'ลบคอลัมน์นี้', editMarkdown: 'แก้ไขเป็น Markdown',
+    tableHint: 'Enter: ช่องด้านล่าง · Shift+Enter: ขึ้นบรรทัดใหม่ในช่อง · Tab: ช่องถัดไป', insertAtCursor: 'แทรกที่ตำแหน่งเคอร์เซอร์แทน',
+    tableChanged: 'ข้อความเปลี่ยนไประหว่างที่แก้ไข จึงยังไม่ได้บันทึกตารางนี้',
+    align: { label: 'การจัดแนว', none: 'ค่าเริ่มต้น', left: 'ชิดซ้าย', center: 'กึ่งกลาง', right: 'ชิดขวา' },
     textColor: 'สีตัวอักษร', highlight: 'ไฮไลต์', noColor: 'ไม่มีสี', noHighlight: 'ไม่ไฮไลต์',
     colors: { red: 'แดง', orange: 'ส้ม', green: 'เขียว', blue: 'น้ำเงิน', purple: 'ม่วง', gray: 'เทา', yellow: 'เหลือง', pink: 'ชมพู' },
     saving: 'กำลังบันทึก…', saved: 'บันทึกแล้ว', unsaved: 'ยังไม่บันทึก', saveFailed: 'บันทึกไม่สำเร็จ กำลังลองใหม่…',
