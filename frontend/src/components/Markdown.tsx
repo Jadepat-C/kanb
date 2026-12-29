@@ -4,13 +4,19 @@ import ReactMarkdown from 'react-markdown'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import remarkGfm from 'remark-gfm'
+import type { Processor } from 'unified'
 import type { PluggableList } from 'unified'
 import { rehypeVisibleUnknownHtml, schema } from '../lib/mdSafe'
 
 // Raw HTML is accepted like in Obsidian, but only the tags in lib/mdSafe.ts and always sanitized (no scripts, handlers or
 // classes; styles only as plain text and background colours). Tags we don't accept stay visible as text.
 // Relative /api/files/... images are allowed.
-const REMARK = [remarkGfm]
+/** A line indented with Tab or four spaces is not a code block here (it would be grey): Tab then "-" is a nested bullet. Fenced code still works. */
+function noIndentedCode(this: Processor) {
+  const data = this.data() as { micromarkExtensions?: unknown[] }
+  ;(data.micromarkExtensions ||= []).push({ disable: { null: ['codeIndented'] } })
+}
+const REMARK = [remarkGfm, noIndentedCode]
 const REHYPE: PluggableList = [rehypeVisibleUnknownHtml, rehypeRaw, [rehypeSanitize, schema]]
 
 // Code highlighting is loaded the first time a code block with a language is shown (it is a big chunk).

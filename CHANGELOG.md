@@ -10,11 +10,11 @@ need configuration changes or break your data, and the image tag `:1` follows th
 ## Unreleased
 
 ### Security
-- **No more hidden "Getting started" boards.** Every new account used to get its own board that super admins could not
-  see in their lists, search, calendar or statistics: a place for data nobody could review. New accounts no longer get
-  one, and super admins now see every board, including the tutorial boards that already exist (Admin → Boards still
-  marks them "Tutorial"). Existing tutorial boards are left alone, so nobody loses cards they added; delete them from
-  Admin → Boards if you want them gone.
+- **"Getting started" boards stay private, and super admins can show them.** New accounts no longer get a personal
+  tutorial board (the **Help** page in the account menu replaces it). The tutorial boards that already exist stay
+  hidden from everyone else's board list, search, calendar and statistics, super admins' included. **Admin → Boards**
+  has a *Show Getting started boards* switch (off each time you open the page) that lists them, marked *Tutorial*, so
+  a super admin can open, archive, delete or hand over one.
 
 ### Fixed
 - **Single sign-on sessions are no longer sent to "set up two-factor".** When Admin → Security requires two-factor, the
@@ -26,6 +26,10 @@ need configuration changes or break your data, and the image tag `:1` follows th
 - **Description checkboxes tick with one click.** The box was disabled for a moment after opening a card, and a tick
   put the cursor in the line and showed its raw Markdown. A tick no longer moves the cursor, and two ticks in a row
   (across an autosave) no longer undo each other.
+- **Tab then "-" no longer turns the line into a grey code block.** Lines indented with Tab or four spaces are text or
+  nested bullets, in the editor, in descriptions and in comments; code blocks are the fenced kind (three backticks).
+- **Numbers in `bash`/`sh`/`shell` code blocks are no longer half coloured.** In output such as `6.9G` or `80%` only
+  the first digits were orange. The editor now leaves numbers in shell blocks plain, like the rendered view.
 
 ### Changed
 - **Dates and times follow each person.** Picking a start or due date no longer fills in a time: leave the time empty
@@ -111,6 +115,12 @@ need configuration changes or break your data, and the image tag `:1` follows th
   Enter moves to the cell below, Shift+Enter breaks a line inside a cell, and `|` is escaped for you. "Edit as
   Markdown" is still there. If the text changes while the grid is open the table is found again; if it was removed,
   nothing is overwritten and you can insert your table at the cursor instead.
+- **Fold headings and bullets, like Obsidian.** An arrow in the left margin folds a heading's whole section or a
+  bullet's sub-items into a small "…" you click to unfold (Ctrl+Shift+[ and Ctrl+Shift+] fold and unfold at the
+  cursor). Two toolbar buttons fold or unfold everything. Folding only hides text in the editor; the saved text is
+  unchanged. Not shown when you only read a description.
+- **Editor details.** The text colour and highlight buttons now sit right after Strikethrough. Tab indents by four
+  spaces (Shift+Tab outdents) and is drawn two characters wide, like Obsidian.
 
 ### Removed
 - `POST /api/me/tutorial` and the "Add tutorial board" menu item.

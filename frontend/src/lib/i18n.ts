@@ -134,7 +134,7 @@ const en = {
     passwordChanged: 'Password changed. Other sessions were signed out.', uploadPicture: 'Upload picture', changePicture: 'Change picture', pictureHint: 'PNG, JPEG, WebP or GIF, up to 10 MB. Cropped to a square; photo location data is removed. Without a picture, your initials and colour are shown.', pictureSaved: 'Profile picture updated', pictureRemoved: 'Profile picture removed',
   },
   editor: {
-    heading: 'Heading', bold: 'Bold', italic: 'Italic', strike: 'Strikethrough', code: 'Inline code', link: 'Link',
+    heading: 'Heading', bold: 'Bold', italic: 'Italic', strike: 'Strikethrough', foldAll: 'Fold all headings and bullets', unfoldAll: 'Unfold all', code: 'Inline code', link: 'Link',
     bullets: 'Bulleted list', numbers: 'Numbered list', tasks: 'Checklist', quote: 'Quote', codeBlock: 'Code block', rule: 'Divider', table: 'Table', column: 'Column',
     tableTitle: 'Edit table', tableNew: 'Insert table', tableHeader: 'Header', addRow: 'Add row', addColumn: 'Add column', addRowBelow: 'Insert a row below',
     addColumnAfter: 'Insert a column to the right', deleteRow: 'Delete this row', deleteColumn: 'Delete this column', editMarkdown: 'Edit as Markdown',
@@ -335,6 +335,7 @@ const en = {
   adminBoards: {
     title: 'Boards', search: 'Filter boards…', orphansOnly: 'Only boards without an active owner', orphans_one: '{{count}} board has no active owner', orphans_other: '{{count}} boards have no active owner',
     board: 'Board', owners: 'Owners', members: 'Members', cards: 'Cards', files: 'Files', lastActivity: 'Last activity', archived: 'Archived', tutorial: 'Tutorial',
+    showTutorial: 'Show Getting started boards ({{count}})', tutorialHint: 'Personal practice boards that members got when they joined. They stay hidden from everyone else’s lists, including yours, search, the calendar and statistics. Show them here to open, archive or delete them.',
     noActiveOwner: 'No active owner', addOwner: 'Add owner', addOwnerTo: 'Add an owner to {{board}}', person: 'Person', makeOwner: 'Make owner',
     addOwnerHint: 'They get the Owner role on this board (if they’re already a member, their role changes). Current owners stay.',
     ownerAdded: '{{name}} now owns {{board}}',
@@ -950,7 +951,7 @@ const th: Dict = {
     passwordChanged: 'เปลี่ยนรหัสผ่านแล้ว อุปกรณ์อื่นถูกออกจากระบบ', uploadPicture: 'อัปโหลดรูป', changePicture: 'เปลี่ยนรูป', pictureHint: 'PNG, JPEG, WebP หรือ GIF ไม่เกิน 10 MB รูปจะถูกครอปเป็นสี่เหลี่ยมจัตุรัส และลบข้อมูลตำแหน่งในรูปออก หากไม่มีรูปจะแสดงอักษรย่อและสีของคุณ', pictureSaved: 'อัปเดตรูปโปรไฟล์แล้ว', pictureRemoved: 'ลบรูปโปรไฟล์แล้ว',
   },
   editor: {
-    heading: 'หัวข้อ', bold: 'ตัวหนา', italic: 'ตัวเอียง', strike: 'ขีดฆ่า', code: 'โค้ด', link: 'ลิงก์',
+    heading: 'หัวข้อ', bold: 'ตัวหนา', italic: 'ตัวเอียง', strike: 'ขีดฆ่า', foldAll: 'พับหัวข้อและรายการทั้งหมด', unfoldAll: 'กางทั้งหมด', code: 'โค้ด', link: 'ลิงก์',
     bullets: 'รายการจุด', numbers: 'รายการตัวเลข', tasks: 'เช็กลิสต์', quote: 'อ้างอิง', codeBlock: 'บล็อกโค้ด', rule: 'เส้นคั่น', table: 'ตาราง', column: 'คอลัมน์',
     tableTitle: 'แก้ไขตาราง', tableNew: 'แทรกตาราง', tableHeader: 'หัวคอลัมน์', addRow: 'เพิ่มแถว', addColumn: 'เพิ่มคอลัมน์', addRowBelow: 'แทรกแถวด้านล่าง',
     addColumnAfter: 'แทรกคอลัมน์ทางขวา', deleteRow: 'ลบแถวนี้', deleteColumn: 'ลบคอลัมน์นี้', editMarkdown: 'แก้ไขเป็น Markdown',
@@ -1151,6 +1152,7 @@ const th: Dict = {
   adminBoards: {
     title: 'บอร์ด', search: 'กรองบอร์ด…', orphansOnly: 'เฉพาะบอร์ดที่ไม่มีเจ้าของที่ใช้งานอยู่', orphans_one: '{{count}} บอร์ดไม่มีเจ้าของที่ใช้งานอยู่', orphans_other: '{{count}} บอร์ดไม่มีเจ้าของที่ใช้งานอยู่',
     board: 'บอร์ด', owners: 'เจ้าของ', members: 'สมาชิก', cards: 'การ์ด', files: 'ไฟล์', lastActivity: 'กิจกรรมล่าสุด', archived: 'เก็บแล้ว', tutorial: 'บทแนะนำ',
+    showTutorial: 'แสดงบอร์ดเริ่มต้นใช้งาน ({{count}})', tutorialHint: 'บอร์ดฝึกใช้ส่วนตัวที่สมาชิกได้ตอนสมัคร ซ่อนจากรายการของทุกคน รวมถึงของคุณ การค้นหา ปฏิทินและสถิติ แสดงที่นี่เพื่อเปิด เก็บ หรือลบ',
     noActiveOwner: 'ไม่มีเจ้าของที่ใช้งานอยู่', addOwner: 'เพิ่มเจ้าของ', addOwnerTo: 'เพิ่มเจ้าของให้ {{board}}', person: 'บุคคล', makeOwner: 'ตั้งเป็นเจ้าของ',
     addOwnerHint: 'จะได้บทบาทเจ้าของในบอร์ดนี้ (ถ้าเป็นสมาชิกอยู่แล้ว บทบาทจะเปลี่ยน) เจ้าของเดิมยังอยู่',
     ownerAdded: '{{name}} เป็นเจ้าของ {{board}} แล้ว',

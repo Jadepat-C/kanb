@@ -2,7 +2,8 @@ import { autocompletion, type CompletionContext } from '@codemirror/autocomplete
 import { defaultKeymap, history, historyKeymap, indentWithTab, undo } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
-import { syntaxHighlighting, syntaxTree } from '@codemirror/language'
+import { shell } from '@codemirror/legacy-modes/mode/shell'
+import { codeFolding, foldAll, foldGutter, foldKeymap, indentUnit, LanguageDescription, StreamLanguage, syntaxHighlighting, syntaxTree, unfoldAll } from '@codemirror/language'
 import { classHighlighter } from '@lezer/highlight'
 import { Compartment, EditorSelection, EditorState, Prec, type Text } from '@codemirror/state'
 import { drawSelection, EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/view'
@@ -20,11 +21,13 @@ import {
   Minus,
   Palette,
   Quote,
+  ChevronsDownUp,
+  ChevronsUpDown,
   SquareCode,
   Strikethrough,
   Table,
 } from 'lucide-react'
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
+import { forwardRef, Fragment, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fileUrl } from '../../lib/api'
 import { toast, toastError } from '../toast'
@@ -184,6 +187,38 @@ function insertBlock(view: EditorView, text: string, cursorOffset: number) {
 // ---------- pasting a table ----------
 
 /** A pasted table that was turned into Markdown: Ctrl+Z puts back the text as it was pasted, before undoing anything else. */
+/**
+ * Shell blocks: the stock shell mode colours only the first digits of a word ("6" in 6.9G, "80" in 80%), which looks
+ * broken in command output and file listings, and the rendered view colours no numbers in shell. So numbers stay plain.
+ */
+const quietShell = StreamLanguage.define({
+  ...shell,
+  token(stream, state) {
+    const type = shell.token(stream, state)
+    return type === 'number' ? null : type
+  },
+})
+function codeLanguage(info: string) {
+  if (/^(bash|sh|shell|zsh|console)$/i.test(info.trim().split(/\s/)[0] ?? '')) return quietShell
+  return LanguageDescription.matchLanguageName(languages, info, true)
+}
+
+/** The arrow in the left margin: shown on hover while open, always while folded. */
+function foldMarker(open: boolean) {
+  const el = document.createElement('span')
+  el.className = `cm-lp-fold ${open ? 'open' : 'closed'}`
+  el.textContent = open ? '⌄' : '›'
+  el.title = open ? 'Fold' : 'Unfold'
+  return el
+}
+function foldPlaceholder(_view: EditorView, onclick: (e: Event) => void) {
+  const el = document.createElement('span')
+  el.className = 'cm-lp-folded'
+  el.textContent = '…'
+  el.title = 'Unfold'
+  el.onclick = onclick
+  return el
+}
 const pastedTables = new WeakMap<EditorView, { at: number; replaced: string; from: number; to: number; table: string; plain: string }>()
 
 const inCode = (state: EditorState, pos: number) => {
@@ -361,7 +396,10 @@ export const LiveEditor = forwardRef<
           drawSelection(),
           EditorView.lineWrapping,
           // GFM; Enter continues lists, Backspace removes markers; code blocks are coloured by their language (loaded when needed)
-          markdown({ base: markdownLanguage, codeLanguages: languages }),
+          // (indented code is off: a line you indent with Tab is text or a nested bullet, never a grey code block)
+          markdown({ base: markdownLanguage, codeLanguages: codeLanguage, extensions: [{ remove: ['IndentedCode'] }] }),
+          // fold a heading's section or a bullet's children, as in Obsidian (arrows in the left margin, Ctrl+Shift+[ / ])
+          ...(props.readOnly ? [] : [codeFolding({ placeholderDOM: foldPlaceholder }), foldGutter({ markerDOM: foldMarker }), keymap.of(foldKeymap)]),
           syntaxHighlighting(classHighlighter),
           // @mention suggestions (listed first so its Enter/Escape win over the editor's own keys)
           autocompletion({
@@ -381,6 +419,9 @@ export const LiveEditor = forwardRef<
             ],
             icons: false,
           }),
+          // Tab indents by 4 columns, as in Obsidian (tab characters that are already in the text also show 4 wide)
+          indentUnit.of('    '),
+          EditorState.tabSize.of(4),
           livePreview,
           liveTables,
           liveHtmlBlocks,
@@ -458,11 +499,11 @@ export const LiveEditor = forwardRef<
   }, [props.value])
 
   const run = (f: (v: EditorView) => boolean) => () => viewRef.current && f(viewRef.current)
-  const tools: { icon: ReactNode; title: string; run: () => void }[] = [
+  const tools: { id?: string; icon: ReactNode; title: string; run: () => void }[] = [
     { icon: <Heading size={15} />, title: `${t('editor.heading')}`, run: run((v) => prefix(v, 'heading')) },
     { icon: <Bold size={15} />, title: `${t('editor.bold')} (Ctrl+B)`, run: run((v) => wrap(v, '**')) },
     { icon: <Italic size={15} />, title: `${t('editor.italic')} (Ctrl+I)`, run: run((v) => wrap(v, '*')) },
-    { icon: <Strikethrough size={15} />, title: `${t('editor.strike')} (Ctrl+Shift+X)`, run: run((v) => wrap(v, '~~')) },
+    { id: 'strike', icon: <Strikethrough size={15} />, title: `${t('editor.strike')} (Ctrl+Shift+X)`, run: run((v) => wrap(v, '~~')) },
     { icon: <Code size={15} />, title: `${t('editor.code')} (Ctrl+E)`, run: run((v) => wrap(v, '`')) },
     { icon: <Link size={15} />, title: `${t('editor.link')} (Ctrl+K)`, run: run(insertLink) },
     { icon: <List size={15} />, title: t('editor.bullets'), run: run((v) => prefix(v, '- ')) },
@@ -476,6 +517,8 @@ export const LiveEditor = forwardRef<
       title: t('editor.table'),
       run: () => setGrid({ model: newTable() }),
     },
+    { icon: <ChevronsDownUp size={15} />, title: `${t('editor.foldAll')} (Ctrl+Alt+[)`, run: run(foldAll) },
+    { icon: <ChevronsUpDown size={15} />, title: `${t('editor.unfoldAll')} (Ctrl+Alt+])`, run: run(unfoldAll) },
   ]
 
   return (
@@ -483,19 +526,25 @@ export const LiveEditor = forwardRef<
       {props.toolbar && !props.readOnly && (
         <div className="flex flex-wrap items-center gap-0.5 border-b border-line px-1.5 py-1">
           {tools.map((tool) => (
-            <button
-              key={tool.title}
-              type="button"
-              title={tool.title}
-              onMouseDown={(e) => e.preventDefault() /* keep the editor's selection */}
-              onClick={tool.run}
-              className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-[var(--text)] dark:hover:bg-white/10 cursor-pointer"
-            >
-              {tool.icon}
-            </button>
+            <Fragment key={tool.title}>
+              <button
+                type="button"
+                title={tool.title}
+                onMouseDown={(e) => e.preventDefault() /* keep the editor's selection */}
+                onClick={tool.run}
+                className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-[var(--text)] dark:hover:bg-white/10 cursor-pointer"
+              >
+                {tool.icon}
+              </button>
+              {/* text colour and highlight sit right after strikethrough */}
+              {tool.id === 'strike' && (
+                <>
+                  <ColorMenu kind="color" icon={<Palette size={15} />} title={t('editor.textColor')} none={t('editor.noColor')} colors={TEXT_COLORS} apply={(v) => viewRef.current && applyColor(viewRef.current, 'color', v)} />
+                  <ColorMenu kind="highlight" icon={<Highlighter size={15} />} title={t('editor.highlight')} none={t('editor.noHighlight')} colors={HIGHLIGHT_COLORS} apply={(v) => viewRef.current && applyColor(viewRef.current, 'highlight', v)} />
+                </>
+              )}
+            </Fragment>
           ))}
-          <ColorMenu kind="color" icon={<Palette size={15} />} title={t('editor.textColor')} none={t('editor.noColor')} colors={TEXT_COLORS} apply={(v) => viewRef.current && applyColor(viewRef.current, 'color', v)} />
-          <ColorMenu kind="highlight" icon={<Highlighter size={15} />} title={t('editor.highlight')} none={t('editor.noHighlight')} colors={HIGHLIGHT_COLORS} apply={(v) => viewRef.current && applyColor(viewRef.current, 'highlight', v)} />
           <div className="ml-auto flex items-center gap-2 pr-1 text-xs text-muted">{props.toolbarExtra}</div>
         </div>
       )}

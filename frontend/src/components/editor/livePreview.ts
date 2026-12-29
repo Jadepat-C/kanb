@@ -298,6 +298,27 @@ function build(view: EditorView): DecorationSet {
       },
     })
   }
+  // Leading spaces/tabs on text lines are drawn half an em per column, so a 4-space indent is 2em wide (as in
+  // Obsidian) instead of four narrow spaces in a proportional font. Code and tables keep their own spacing.
+  for (const { from, to } of view.visibleRanges) {
+    for (let p = from; p <= to; ) {
+      const l = state.doc.lineAt(p)
+      p = l.to + 1
+      const m = /^[ \t]+(?=\S)/.exec(l.text)
+      if (!m) continue
+      let inCode = false
+      for (let n: ReturnType<ReturnType<typeof syntaxTree>['resolveInner']> | null = syntaxTree(state).resolveInner(l.from + m[0].length, 1); n; n = n.parent) {
+        if (n.name === 'FencedCode' || n.name === 'CodeBlock' || n.name === 'Table' || n.name === 'HTMLBlock') {
+          inCode = true
+          break
+        }
+      }
+      if (inCode) continue
+      let cols = 0
+      for (const ch of m[0]) cols += ch === '\t' ? 4 : 1
+      out.push(Decoration.mark({ class: 'cm-lp-indent', attributes: { style: `width:${cols * 0.5}em` } }).range(l.from, l.from + m[0].length))
+    }
+  }
   return Decoration.set(out, true)
 }
 
