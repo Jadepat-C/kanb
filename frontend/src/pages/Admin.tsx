@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Bell, Building2, Copy, Dices, Eye, EyeOff, HardDrive, History, KeyRound, LayoutGrid, Mail, MonitorSmartphone, Pencil, Plus, Search, Send, Server, ShieldCheck, ShieldOff, Trash2, UserMinus, UserPlus, Users } from 'lucide-react'
+import { Bell, Building2, Copy, Dices, Eye, EyeOff, HardDrive, History, KeyRound, LayoutGrid, Mail, MonitorSmartphone, Pencil, Plus, Search, Send, Server, Fingerprint, ShieldCheck, ShieldOff, Trash2, UserMinus, UserPlus, Users } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useSearchParams } from 'react-router'
@@ -402,6 +402,11 @@ function UsersTab({ me }: { me: User }) {
                               {t('admin.mustChange')}
                             </span>
                           )}
+                          {(u.passkey_count ?? 0) > 0 && (
+                            <span title={t('passkeys.title')} className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-green-500/15 px-1.5 py-px align-middle text-[10px] font-medium text-green-700 dark:text-green-400">
+                              <Fingerprint size={10} /> {u.passkey_count}
+                            </span>
+                          )}
                           {u.totp_enabled && (
                             <span title={t('twofa.on')} className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-green-500/15 px-1.5 py-px align-middle text-[10px] font-medium text-green-700 dark:text-green-400">
                               <ShieldCheck size={10} /> 2FA
@@ -456,7 +461,7 @@ function UsersTab({ me }: { me: User }) {
                       <IconBtn title={t('admin.resetPassword')} onClick={() => setResetting(u)}>
                         <KeyRound size={15} />
                       </IconBtn>
-                      {u.totp_enabled && (
+                      {(u.totp_enabled || (u.passkey_count ?? 0) > 0) && (
                         <IconBtn
                           title={t('twofa.adminReset')}
                           onClick={async () => {

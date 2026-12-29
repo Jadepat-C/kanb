@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Languages, Moon, Sun } from 'lucide-react'
+import { Fingerprint, Languages, Moon, Sun } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
@@ -7,6 +7,7 @@ import { Button, Field, Input, PasswordInput } from '../components/ui'
 import { ApiError, api } from '../lib/api'
 import { useMe } from '../lib/auth'
 import { errorText, setLocale } from '../lib/i18n'
+import { PasskeyCancelled, passkeysSupported, type RequestOptions, signWithPasskey } from '../lib/passkeys'
 import { isDark, setTheme } from '../lib/prefs'
 import type { User } from '../lib/types'
 import { SsoButtons, ssoLabels, useSsoError, type SsoInfo } from './Sso'
@@ -39,6 +40,23 @@ export function Login() {
 
   if (me) return <Navigate to="/" replace />
   const from = (loc.state as { from?: string } | null)?.from ?? '/'
+
+  // a passkey: the device offers the ones it has for this site (no username needed) and unlocks with a fingerprint, face or PIN
+  const passkey = async () => {
+    setBusy(true)
+    setErr('')
+    try {
+      const { challenge_id, options } = await api.post<{ challenge_id: string; options: RequestOptions }>('/auth/passkey/options')
+      const cred = await signWithPasskey(options)
+      const r = await api.post<User>('/auth/passkey/login', { challenge_id, ...cred })
+      qc.setQueryData(['me'], r)
+      nav(from, { replace: true })
+    } catch (e) {
+      if (!(e instanceof PasskeyCancelled)) setErr(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -170,6 +188,18 @@ export function Login() {
                         <span className="h-px flex-1 bg-[var(--border)]" />
                       </div>
                     )}
+                  </>
+                )}
+                {showPassword && passkeysSupported() && (
+                  <>
+                    <Button type="button" className="w-full" onClick={passkey} disabled={busy} data-testid="passkey-signin">
+                      <Fingerprint size={16} /> {t('passkeys.signIn')}
+                    </Button>
+                    <div className="flex items-center gap-3 text-xs text-muted">
+                      <span className="h-px flex-1 bg-[var(--border)]" />
+                      {t('sso.or')}
+                      <span className="h-px flex-1 bg-[var(--border)]" />
+                    </div>
                   </>
                 )}
                 {showPassword && (

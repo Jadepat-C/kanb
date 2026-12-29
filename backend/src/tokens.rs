@@ -30,7 +30,7 @@ const MAX_TOKENS: i64 = 50;
 
 /// What a request signed in with a token may not do, whatever its scope (paths without the /api prefix).
 fn denied_path(path: &str) -> bool {
-    const DENY: [&str; 6] = ["/me/tokens", "/me/password", "/me/2fa", "/me/sessions", "/me/sso", "/auth/"];
+    const DENY: [&str; 7] = ["/me/tokens", "/me/password", "/me/2fa", "/me/passkeys", "/me/sessions", "/me/sso", "/auth/"];
     DENY.iter().any(|d| path == d.trim_end_matches('/') || path.starts_with(d)) || path.ends_with("/ws")
 }
 

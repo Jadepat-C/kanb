@@ -47,6 +47,8 @@ tower-http = { version = "0.7", features = ["fs", "trace", "compression-gzip", "
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+ciborium = "0.2"
 
 [profile.release]
 lto = "thin"

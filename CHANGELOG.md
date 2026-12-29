@@ -17,6 +17,9 @@ need configuration changes or break your data, and the image tag `:1` follows th
   Admin → Boards if you want them gone.
 
 ### Fixed
+- **Single sign-on sessions are no longer sent to "set up two-factor".** When Admin → Security requires two-factor, the
+  app now leaves people who signed in through single sign-on alone (the provider already did that step), instead of
+  showing the setup screen that could not be completed.
 - **Swimlanes by assignee show a card in every assignee's lane.** A card assigned to two people used to appear only
   under the first of them. Dragging it out of one person's lane takes that person off the card (the others stay);
   dragging it to *Unassigned* removes everyone. Lanes by label, priority, status and department are unchanged.
@@ -45,6 +48,18 @@ need configuration changes or break your data, and the image tag `:1` follows th
   pills like the other filters.
 
 ### Added
+- **Sign in with a passkey.** Profile → Security → *Passkeys*: add a fingerprint, face or device PIN (a phone, a laptop,
+  a security key or a password manager that supports passkeys), name it, and sign in from the login page with
+  *Sign in with a passkey* — no username or password to type. Adding or removing one asks for your password again, up
+  to 10 per account, each can be renamed. A passkey sign-in counts as two-factor sign-in, so no code is asked for, even
+  when Admin → Security requires two-factor; a password sign-in still needs its code. Nothing secret is stored on the
+  server (only the public half of each key), a passkey only works on this site's own web address (use the domain name,
+  not an IP address, and HTTPS outside `localhost`), and a counter that goes backwards is refused and logged as a
+  possible copy. Ten refused attempts in a row lock that one passkey for 15 minutes. The activity log records adding
+  and removing one and how each sign-in happened; Admin → Users shows how many each person has, and the two-factor
+  reset there removes passkeys too. Accounts that must use single sign-on can't use passkeys (super admins excepted,
+  as with passwords). Keys are ES256 (the kind every platform supports). New tables via migration `0048_passkeys.sql`.
+  Endpoints are in `docs/api.md`.
 - **The card history shows what changed in the description.** An entry like "Ann updated the description" now has a
   *Show changes* link that unfolds the lines added (green) and removed (red). Edits by the same person within ten
   minutes are still one entry, compared with the text from before the first of them. An image or file inside the text

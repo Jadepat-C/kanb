@@ -10,6 +10,7 @@ import { useSearchParams } from 'react-router'
 import { CalendarFeed } from '../components/CalendarFeed'
 import { ApiTokens } from '../components/ApiTokens'
 import { NotificationPrefs } from '../components/ContactPoints'
+import { PasskeysSection } from '../components/Passkeys'
 import { TwoFactorSection } from '../components/TwoFactor'
 import { SsoProfileSection, useMySso } from './Sso'
 import { useDepartmentName } from '../lib/departments'
@@ -198,6 +199,7 @@ export function Profile() {
               </Button>
             </form>
             )}
+            {!passwordOff && <PasskeysSection hasPassword={me.has_password} />}
             <TwoFactorSection me={me} />
             <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
               <h2 className="font-semibold">{t('devices.mine')}</h2>

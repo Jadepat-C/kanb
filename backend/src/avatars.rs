@@ -86,7 +86,7 @@ pub async fn upload(State(state): State<AppState>, CurrentUser(u): CurrentUser, 
     if let Some(old) = old {
         let _ = state.store.delete(&key(old)).await;
     }
-    Ok(Json(user))
+    Ok(Json(User { require_2fa: u.require_2fa, ..user }))
 }
 
 pub async fn remove(State(state): State<AppState>, CurrentUser(u): CurrentUser) -> AppResult<Json<User>> {
@@ -98,7 +98,7 @@ pub async fn remove(State(state): State<AppState>, CurrentUser(u): CurrentUser) 
     if let Some(old) = old {
         let _ = state.store.delete(&key(old)).await;
     }
-    Ok(Json(user))
+    Ok(Json(User { require_2fa: u.require_2fa, ..user }))
 }
 
 /// Any signed-in user can see profile pictures. Only current avatars are served; ids never change content,

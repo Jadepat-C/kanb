@@ -210,6 +210,8 @@ pub async fn admin_reset(
 ) -> AppResult<Json<Value>> {
     let (username,): (String,) = sqlx::query_as("SELECT username FROM users WHERE id = $1 AND deleted_at IS NULL").bind(id).fetch_one(&state.db).await?;
     clear(&state, id).await?;
+    // a passkey is two factors in one: a lost device or a stolen account loses them too
+    crate::passkeys::clear(&state, id).await?;
     tracing::info!(user = %username, by = %me.username, "two-factor sign-in reset by an admin");
     crate::audit::log(&state, Some(me.id), "user_twofa_reset", Some(id), ip.as_deref(), json!({})).await;
     Ok(Json(json!({ "ok": true })))

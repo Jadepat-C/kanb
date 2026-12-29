@@ -48,6 +48,7 @@ mod textdiff;
 mod throttle;
 mod timelog;
 mod tokens;
+mod passkeys;
 mod twofa;
 mod tz;
 
@@ -337,6 +338,8 @@ async fn serve(db: PgPool, config: Config) -> anyhow::Result<()> {
         .route("/auth/login", post(auth::login))
         .route("/auth/setup", post(setup::create_first_admin))
         .route("/auth/login/code", post(twofa::login_code))
+        .route("/auth/passkey/options", post(passkeys::login_options))
+        .route("/auth/passkey/login", post(passkeys::login_finish))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/options", get(auth::options))
         .route("/auth/sso/start", get(sso::start))
@@ -369,6 +372,9 @@ async fn serve(db: PgPool, config: Config) -> anyhow::Result<()> {
         .route("/push", get(push::info))
         .route("/me/push", post(push::subscribe).delete(push::unsubscribe))
         .route("/me/push/test", post(push::test))
+        .route("/me/passkeys", get(passkeys::list).post(passkeys::register_finish))
+        .route("/me/passkeys/options", post(passkeys::register_options))
+        .route("/me/passkeys/{id}", axum::routing::patch(passkeys::rename).delete(passkeys::remove))
         .route("/me/2fa/setup", post(twofa::setup))
         .route("/me/2fa/enable", post(twofa::enable))
         .route("/me/2fa/disable", post(twofa::disable))

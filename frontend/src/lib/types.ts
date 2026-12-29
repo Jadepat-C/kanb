@@ -24,6 +24,8 @@ export interface User {
   totp_enabled: boolean
   /** false for an account made by single sign-on that never set a password */
   has_password: boolean
+  /** only in the admin's user list */
+  passkey_count?: number
   department_id: string | null
   /** role on the Department page (null = plain member) */
   department_role_id: string | null

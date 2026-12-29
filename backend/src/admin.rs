@@ -99,11 +99,24 @@ pub async fn insert_user(
     Ok(user)
 }
 
-pub async fn list_users(State(state): State<AppState>, _a: SuperAdmin) -> AppResult<Json<Vec<User>>> {
+pub async fn list_users(State(state): State<AppState>, _a: SuperAdmin) -> AppResult<Json<Vec<serde_json::Value>>> {
     let users: Vec<User> = sqlx::query_as(sqlf!("SELECT {USER_COLUMNS} FROM users WHERE deleted_at IS NULL AND signup IS NULL ORDER BY lower(display_name)"))
         .fetch_all(&state.db)
         .await?;
-    Ok(Json(users))
+    // how many passkeys each person has (not part of every request's user, so looked up here)
+    let counts: std::collections::HashMap<Uuid, i64> = sqlx::query_as::<_, (Uuid, i64)>("SELECT user_id, count(*) FROM passkeys GROUP BY user_id")
+        .fetch_all(&state.db)
+        .await?
+        .into_iter()
+        .collect();
+    let mut out = Vec::with_capacity(users.len());
+    for u in users {
+        let n = counts.get(&u.id).copied().unwrap_or(0);
+        let mut v = serde_json::to_value(&u).map_err(|e| anyhow::anyhow!(e))?;
+        v["passkey_count"] = serde_json::json!(n);
+        out.push(v);
+    }
+    Ok(Json(out))
 }
 
 pub async fn create_user(
@@ -467,6 +480,8 @@ pub async fn delete_user(
         "DELETE FROM api_tokens WHERE user_id = $1",
         "DELETE FROM card_watchers WHERE user_id = $1",
         "DELETE FROM password_tokens WHERE user_id = $1",
+        "DELETE FROM passkeys WHERE user_id = $1",
+        "DELETE FROM webauthn_challenges WHERE user_id = $1",
     ] {
         sqlx::query(q).bind(id).execute(&mut *tx).await?;
     }
