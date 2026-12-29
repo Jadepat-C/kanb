@@ -178,6 +178,8 @@ function cellText(cell: Element): string {
 /** The one HTML table in `html` if the table is (about) all of it, as a grid; merged cells become empty cells. */
 export function gridFromHtml(html: string): string[][] | null {
   const doc = new DOMParser().parseFromString(html, 'text/html')
+  // Google Sheets puts a <style> inside the body, Word and Excel put one in too: not text of the page
+  doc.querySelectorAll('style, script, title, meta, link, noscript, template').forEach((e) => e.remove())
   const tables = doc.querySelectorAll('table')
   const t = tables[0]
   if (!t || tables.length !== 1) return null
