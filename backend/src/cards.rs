@@ -609,18 +609,28 @@ pub async fn update_card(
     if let Some(d) = &r.description
         && *d != old.description
     {
-        // Consecutive description edits by the same person within 10 minutes collapse into one log entry.
-        let merged = sqlx::query(
-            "UPDATE card_events SET created_at = now() WHERE id = (
-                SELECT id FROM card_events WHERE card_id = $1 ORDER BY id DESC LIMIT 1)
-             AND kind = 'description' AND actor_id = $2 AND created_at > now() - interval '10 minutes'",
+        // Consecutive description edits by the same person within 10 minutes collapse into one log entry, whose
+        // comparison runs from the text before the first of them ("base") to the text now.
+        let last: Option<(i64, Value)> = sqlx::query_as(
+            "SELECT id, data FROM card_events WHERE card_id = $1 AND kind = 'description' AND actor_id = $2
+                AND created_at > now() - interval '10 minutes'
+                AND id = (SELECT max(id) FROM card_events WHERE card_id = $1) FOR UPDATE",
         )
         .bind(id)
         .bind(u.id)
-        .execute(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
-        if merged.rows_affected() == 0 {
-            log_event(&mut tx, id, board_id, u.id, "description", json!({})).await?;
+        let base = last.as_ref().and_then(|(_, d)| d.get("base")).and_then(|b| b.as_str()).unwrap_or(&old.description).to_string();
+        let mut data = crate::textdiff::describe(&state.db, &base, d).await;
+        // the text before the edit is kept only to compare later edits against; it isn't sent to the browser
+        if base.len() <= 20_000 {
+            data["base"] = json!(base);
+        }
+        match last {
+            Some((event_id, _)) => {
+                sqlx::query("UPDATE card_events SET created_at = now(), data = $2 WHERE id = $1").bind(event_id).bind(data).execute(&mut *tx).await?;
+            }
+            None => log_event(&mut tx, id, board_id, u.id, "description", data).await?,
         }
     }
     if let Some(p) = r.priority
@@ -957,7 +967,7 @@ pub async fn timeline(
     type E = (i64, Option<Uuid>, String, Value, DateTime<Utc>, Option<String>, Option<String>, Option<Uuid>);
     let events: Vec<E> =
         sqlx::query_as(sqlf!(
-            "SELECT e.id, e.actor_id, e.kind, e.data, e.created_at, {DN}, u.avatar_color, u.avatar_id
+            "SELECT e.id, e.actor_id, e.kind, e.data - 'base', e.created_at, {DN}, u.avatar_color, u.avatar_id
              FROM card_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.card_id = $1"
         ))
             .bind(id)
