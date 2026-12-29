@@ -36,6 +36,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
+uuid_zero = "00000000-0000-0000-0000-000000000000"
 BASE = os.environ.get("KANB_URL", "http://localhost:8080").rstrip("/")
 ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
@@ -54,6 +55,7 @@ class Client:
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
         self.id: Optional[str] = None
         self.bearer: Optional[str] = None  # an API token instead of the session cookie
+        self.password: Optional[str] = None  # set for the test users made by make_user
 
     def call(self, method: str, path: str, body: Any = None, raw: Optional[bytes] = None, ctype: Optional[str] = None):
         data, headers = None, {"Origin": BASE}
@@ -146,7 +148,9 @@ def make_user(admin: Client, role: str) -> Client:
     final = "Authz-" + secrets.token_hex(8)
     PASSWORDS.extend([first, final])
     c.ok("POST", "/me/password", {"current_password": first, "new_password": final})  # admin-set passwords must be changed first
-    return login(username, final)
+    c = login(username, final)
+    c.password = final
+    return c
 
 
 @dataclass
@@ -577,7 +581,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, calendar_filters_flow, time_zone_flow, recurring_dates_flow, description_diff_flow, html_text_flow, tokens_flow, getting_started_flow):
+        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, calendar_filters_flow, time_zone_flow, recurring_dates_flow, description_diff_flow, html_text_flow, passkeys_flow, tokens_flow, getting_started_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1320,6 +1324,254 @@ def html_text_flow(w: World, f: dict):
     expect("a notification arrived for the mention", bool(mine))
     expect("its text has no markup", all("<span" not in json.dumps(i["data"]) and "<br" not in json.dumps(i["data"]) for i in mine))
     expect("its text reads normally", any("look here now" in json.dumps(i["data"]) for i in mine))
+    return n[0], problems
+
+
+def pk_add(client: Client, dev) -> int:
+    """Registers `dev` as a passkey of `client` (needs the password it was made with); the status of the last step."""
+    st, o = client.call("POST", "/me/passkeys/options", {"password": client.password})
+    if st != 200:
+        return st
+    return client.call("POST", "/me/passkeys", {"challenge_id": o["challenge_id"], **dev.create(o["options"], BASE)})[0]
+
+
+def pk_login(dev, **kw):
+    """A passkey sign-in with a fresh client: (client, status, body)."""
+    c = Client("pk-login")
+    st, o = c.call("POST", "/auth/passkey/options", {})
+    if st != 200:
+        return c, st, o
+    st, r = c.call("POST", "/auth/passkey/login", {"challenge_id": o["challenge_id"], **dev.get(o["options"], BASE, **kw)})
+    return c, st, r
+
+
+def passkeys_flow(w: World, f: dict):
+    """Passkeys: adding one takes the password again; a passkey signs in without a username and counts as two factors;
+    refused when the device wasn't unlocked, the challenge was used or is wrong, the counter went backwards, the site or
+    the key differs; others can't touch yours; tokens can't reach them; an admin's two-factor reset removes them."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from softkey import Device, b64, unb64
+    expect, problems, n = checker("passkeys")
+    u = make_user(w.admin, "pk1")
+    other = make_user(w.admin, "pk2")
+    anon = lambda: Client("anon")
+
+    def raw(method, path, body=None, origin=BASE):
+        """A request with a chosen (or no) Origin header and no session."""
+        headers = {"Content-Type": "application/json"}
+        if origin is not None:
+            headers["Origin"] = origin
+        req = urllib.request.Request(BASE + "/api" + path, data=json.dumps(body if body is not None else {}).encode(), method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, parse(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, parse(e.read())
+
+    def add(client, dev, **kw):
+        st, o = client.call("POST", "/me/passkeys/options", {"password": client.password})
+        if st != 200:
+            return st, o, None
+        cred = dev.create(o["options"], BASE, **kw)
+        st2, r = client.call("POST", "/me/passkeys", {"challenge_id": o["challenge_id"], "name": kw.get("name_"), **cred})
+        return st2, r, o
+
+    def sign_in(dev, who=None, **kw):
+        """A fresh session for whoever owns `dev`; returns (client, status, body, options)."""
+        c = Client("pk-signin")
+        st, o = c.call("POST", "/auth/passkey/options", {})
+        if st != 200:
+            return c, st, o, None
+        st, r = c.call("POST", "/auth/passkey/login", {"challenge_id": o["challenge_id"], **dev.get(o["options"], BASE, **kw)})
+        return c, st, r, o
+
+    # ---- nobody signed in
+    for method, path in [("GET", "/me/passkeys"), ("POST", "/me/passkeys/options"), ("POST", "/me/passkeys"), ("PATCH", f"/me/passkeys/{uuid_zero}"), ("DELETE", f"/me/passkeys/{uuid_zero}")]:
+        st, _ = anon().call(method, path, {})
+        expect(f"{method} {path} needs a sign-in", st == 401)
+    st, x = raw("POST", "/auth/passkey/options", origin=None)
+    expect("a sign-in ceremony can't start without an Origin", st == 400 and x.get("error") == "passkey_origin")
+    st, x = raw("POST", "/auth/passkey/options", origin="https://evil.example")
+    expect("nor from another site", st in (400, 403))
+    st, x = raw("POST", "/auth/passkey/options")
+    expect("it starts from the site's own origin", st == 200 and x["options"]["allowCredentials"] == [] and x["options"]["userVerification"] == "required")
+    expect("the options name this site (no IP address)", x["options"]["rpId"] == urllib.parse.urlparse(BASE).hostname)
+
+    # ---- adding
+    st, x = u.call("POST", "/me/passkeys/options", {"password": "wrong-" + secrets.token_hex(3)})
+    expect("adding a passkey needs the password again", st == 400 and x.get("error") == "invalid_credentials")
+    st, x = u.call("POST", "/me/passkeys/options", {})
+    expect("...not just any request", st == 400)
+    st, o = u.call("POST", "/me/passkeys/options", {"password": u.password})
+    expect("with the password the options come back", st == 200)
+    opt = o["options"]
+    expect("a discoverable passkey the person must unlock", opt["authenticatorSelection"] == {"residentKey": "required", "requireResidentKey": True, "userVerification": "required"})
+    expect("ES256 only, no attestation", opt["pubKeyCredParams"] == [{"type": "public-key", "alg": -7}] and opt["attestation"] == "none")
+    expect("the challenge is long and random", len(unb64(opt["challenge"])) == 32)
+    expect("the account's name and a stable id", opt["user"]["name"] == u.name and unb64(opt["user"]["id"]) == bytes.fromhex(u.id.replace("-", "")))
+    # refused ceremonies (each takes its challenge, so each starts anew)
+    for label, kw in [("a device that wasn't unlocked", {"uv": False}), ("a different site", {"rp_id": "evil.example"}), ("another origin in the client data", {"client_origin": "https://evil.example"}),
+                      ("a wrong challenge", {"challenge": b"\x01" * 32}), ("a get ceremony passed off as create", {"type_": "webauthn.get"}), ("a key that isn't ES256", {"alg": -257}), ("a cross-origin frame", {"cross_origin": True})]:
+        d = Device()
+        st, x, _ = add(u, d, **kw)
+        expect(f"adding is refused for {label}", st == 400 and x.get("error") == "passkey_invalid")
+    st, o2 = u.call("POST", "/me/passkeys/options", {"password": u.password})
+    dev = Device()
+    cred = dev.create(o2["options"], BASE)
+    st, x = u.call("POST", "/me/passkeys", {"challenge_id": o2["challenge_id"], "name": "  Work   laptop  ", **cred})
+    expect("a good passkey is added", st == 200 and x["name"] == "Work laptop")
+    pk_id = x["id"]
+    st, x = u.call("POST", "/me/passkeys", {"challenge_id": o2["challenge_id"], "name": "again", **cred})
+    expect("a challenge works once", st == 400 and x.get("error") == "passkey_challenge_expired")
+    lst = u.ok("GET", "/me/passkeys")
+    expect("it is listed with its name, never its key", len(lst) == 1 and lst[0]["name"] == "Work laptop" and "public_key" not in json.dumps(lst) and "credential" not in json.dumps(lst))
+    # somebody else's challenge, and somebody else's ceremony
+    st, oo = other.call("POST", "/me/passkeys/options", {"password": other.password})
+    d3 = Device()
+    st, x = u.call("POST", "/me/passkeys", {"challenge_id": oo["challenge_id"], **d3.create(oo["options"], BASE)})
+    expect("one account can't finish another's ceremony", st == 400 and x.get("error") == "passkey_challenge_expired")
+    st, x, _ = add(other, Device(credential_id=dev.id))
+    expect("a credential can belong to one account only", st == 409 and x.get("error") == "passkey_exists")
+    expect("others never see my passkeys", other.ok("GET", "/me/passkeys") == [])
+    # ---- others can't touch it
+    st, _ = other.call("PATCH", f"/me/passkeys/{pk_id}", {"name": "mine now"})
+    expect("another account can't rename it", st == 404)
+    st, _ = other.call("DELETE", f"/me/passkeys/{pk_id}", {"password": other.password})
+    expect("nor remove it", st == 404)
+    expect("it is still there", len(u.ok("GET", "/me/passkeys")) == 1)
+    expect("renaming my own works", u.call("PATCH", f"/me/passkeys/{pk_id}", {"name": "Laptop"})[0] == 200 and u.ok("GET", "/me/passkeys")[0]["name"] == "Laptop")
+    expect("an empty name is refused", u.call("PATCH", f"/me/passkeys/{pk_id}", {"name": "   "})[0] == 400)
+    # ---- signing in
+    c, st, x, o = sign_in(dev)
+    expect("a passkey signs in without a username", st == 200 and x["id"] == u.id)
+    expect("and the session works", c.call("GET", "/me")[0] == 200 and c.call("GET", "/boards")[0] == 200)
+    entries = w.admin.ok("GET", "/admin/audit")["entries"]
+    expect("the activity log says it was a passkey", any(e["kind"] == "sign_in" and e["actor_id"] == u.id and (e.get("data") or {}).get("method") == "passkey" for e in entries))
+    c2 = Client("pk-replay")
+    st, o = c2.call("POST", "/auth/passkey/options", {})
+    body = {"challenge_id": o["challenge_id"], **dev.get(o["options"], BASE)}
+    expect("first use of a challenge signs in", c2.call("POST", "/auth/passkey/login", body)[0] == 200)
+    st, x = Client("pk-replay2").call("POST", "/auth/passkey/login", body)
+    expect("replaying the same answer is refused", st == 400 and x.get("error") == "passkey_challenge_expired")
+    # refusals: all look the same from outside. Ten failures in a row lock one passkey for a while (also tested), so a good
+    # sign-in every few attempts keeps these checks apart.
+    last = dev.counter  # the counter the server has stored for this passkey
+
+    def good():
+        nonlocal last
+        _, st2, x2, _ = sign_in(dev)
+        last = dev.counter
+        return st2 == 200
+
+    wrong = [("a device that wasn't unlocked", {"uv": False}), ("no user presence", {"up": False}), ("another site", {"rp_id": "evil.example"}),
+             ("another origin in the client data", {"client_origin": "https://evil.example"}), ("a signature over another challenge", {"challenge": b"\x02" * 32}),
+             ("the other user's handle", {"user_handle": bytes.fromhex(other.id.replace("-", ""))}), ("no user handle", {"user_handle": b""}),
+             ("a create ceremony passed off as get", {"type_": "webauthn.create"}), ("a counter that did not go up", "same")]
+    for i, (label, kw) in enumerate(wrong):
+        if kw == "same":
+            kw = {"count": last}
+        _, st, x, _ = sign_in(dev, **kw)
+        expect(f"sign-in is refused for {label}", st == 401 and x.get("error") == "passkey_failed")
+        if i % 4 == 3:
+            expect("a good sign-in still works in between", good())
+    fake = Device(credential_id=dev.id)  # the same credential id, another key
+    _, st, x, _ = sign_in(fake)
+    expect("a different key under the same credential id is refused", st == 401 and x.get("error") == "passkey_failed")
+    _, st, x, _ = sign_in(Device())
+    expect("an unknown passkey is refused", st == 401 and x.get("error") == "passkey_failed")
+    st, x = Client("pk-x").call("POST", "/auth/passkey/login", {"challenge_id": str(uuid_zero), "id": "AAAA", "response": {"clientDataJSON": "AAAA", "authenticatorData": "AAAA", "signature": "AAAA", "userHandle": None}})
+    expect("a challenge nobody issued is refused", st == 400 and x.get("error") == "passkey_challenge_expired")
+    entries = w.admin.ok("GET", "/admin/audit")["entries"]
+    expect("a copied passkey (counter) is written to the activity log", any(e["kind"] == "passkey_clone_suspected" and e["target_id"] == u.id for e in entries))
+    # the counter after the refusals still lets the real device in
+    _, st, x, _ = sign_in(dev, count=dev.counter + 5)
+    expect("the real device still signs in after refused attempts", st == 200)
+    last = dev.counter
+    for _ in range(10):
+        sign_in(dev, uv=False)
+    _, st, x, _ = sign_in(dev)
+    expect("ten failures in a row lock that passkey for a while, even for the real device", st == 429)
+    # a lock-out must not stay on the shared test passkey: give the user a fresh one
+    dev = Device()
+    expect("(a new passkey for the rest of the checks)", add(u, dev)[0] == 200)
+    pk_id = next(p["id"] for p in u.ok("GET", "/me/passkeys") if p["name"] == "Passkey" and p["id"] != pk_id)
+    # synced passkeys keep the counter at 0
+    sd = Device(synced=True)
+    st, x, _ = add(u, sd)
+    expect("a synced passkey can be added", st == 200)
+    _, st, x, _ = sign_in(sd, count=0)
+    expect("0 -> 0 is fine for a synced passkey", st == 200)
+    _, st, x, _ = sign_in(sd, count=0)
+    expect("...again", st == 200)
+    expect("the list marks it as synced", any(p["synced"] for p in u.ok("GET", "/me/passkeys")))
+
+    # ---- what a passkey session may do
+    # The policy applies to every password session, the admin's too, so a super admin who signs in with a passkey turns it on
+    # and off (a passkey session is exempt: it was two factors).
+    boss = make_user(w.admin, "pkboss")
+    w.admin.ok("PATCH", f"/admin/users/{boss.id}", {"is_super_admin": True})
+    boss_dev = Device()
+    expect("a second super admin can add a passkey", add(boss, boss_dev)[0] == 200)
+    admin, st, _, _ = sign_in(boss_dev)
+    expect("and sign in with it", st == 200)
+    try:
+        admin.ok("PUT", "/admin/security", {"require_2fa": True})
+        pw_session = login(u.name, u.password)
+        st, x = pw_session.call("GET", "/boards")
+        expect("with two-factor required, a password session without a code is stopped", st == 403 and x.get("error") == "two_factor_required")
+        c, st, _, _ = sign_in(dev)
+        expect("a passkey session is not: the passkey was two factors", st == 200 and c.call("GET", "/boards")[0] == 200)
+        expect("...and the app is told there is nothing to set up", c.ok("GET", "/me")["require_2fa"] is False)
+        expect("a password session is still told to set it up", pw_session.ok("GET", "/me")["require_2fa"] is True)
+        # answers that carry the caller's own account must agree (the app stores them as "me")
+        st, x = c.call("PATCH", "/me", {"time_zone": "Asia/Bangkok"})
+        expect("a passkey session's PATCH /me still says nothing to set up", st == 200 and x["require_2fa"] is False)
+        st, x = pw_session.call("PATCH", "/me", {"time_zone": "Asia/Bangkok"})
+        expect("a password session's PATCH /me still says to set it up", st == 200 and x["require_2fa"] is True)
+        st, x = c.upload("/me/avatar", "a.png", base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), "image/png")
+        expect("so does uploading an avatar", st == 200 and x["require_2fa"] is False)
+        st, x = c.call("DELETE", "/me/avatar")
+        expect("and removing it", st == 200 and x["require_2fa"] is False)
+    finally:
+        admin.ok("PUT", "/admin/security", {"require_2fa": False})
+    # an admin-set password and a deactivation end the person's sessions, so these use one more account
+    v = make_user(w.admin, "pk3")
+    vd = Device()
+    expect("a third account adds a passkey", add(v, vd)[0] == 200)
+    admin.ok("POST", f"/admin/users/{v.id}/password", {"password": "Reset-" + secrets.token_hex(8)})
+    c, st, _, _ = sign_in(vd)
+    expect("after an admin-set password a passkey session must still replace it", st == 200 and c.call("GET", "/me")[0] == 200 and c.call("GET", "/boards")[0] == 403)
+    admin.ok("PATCH", f"/admin/users/{v.id}", {"is_active": False})
+    _, st, x, _ = sign_in(vd)
+    expect("a deactivated account can't sign in with a passkey", st == 401 and x.get("error") == "passkey_failed")
+    admin.ok("PATCH", f"/admin/users/{v.id}", {"is_active": True})
+    _, st, x, _ = sign_in(vd)
+    expect("...and can again once reactivated", st == 200)
+    admin.ok("DELETE", f"/admin/users/{v.id}")
+    _, st, x, _ = sign_in(vd)
+    expect("a deleted account can't sign in with a passkey", st == 401 and x.get("error") == "passkey_failed")
+
+    # ---- tokens, limits, removing, the admin's reset
+    users = w.admin.ok("GET", "/admin/users")
+    mine = next(x for x in users if x["id"] == u.id)
+    expect("the admin's user list says how many passkeys someone has", mine["passkey_count"] == 3)
+    for i in range(10):
+        add(other, Device())
+    st, x, _ = add(other, Device())
+    expect("ten passkeys at most", st == 400 and x.get("error") == "too_many_passkeys")
+    expect("a normal user can't reset two-factor for someone else", other.call("DELETE", f"/admin/users/{u.id}/2fa")[0] == 403)
+    st, x = u.call("DELETE", f"/me/passkeys/{pk_id}", {"password": "wrong-" + secrets.token_hex(3)})
+    expect("removing a passkey needs the password", st == 400 and x.get("error") == "invalid_credentials")
+    st, _ = u.call("DELETE", f"/me/passkeys/{pk_id}", {"password": u.password})
+    expect("with the password it is removed", st == 200 and len(u.ok("GET", "/me/passkeys")) == 2)
+    _, st, x, _ = sign_in(dev)
+    expect("a removed passkey no longer signs in", st == 401 and x.get("error") == "passkey_failed")
+    entries = w.admin.ok("GET", "/admin/audit")["entries"]
+    expect("adding and removing are in the activity log", any(e["kind"] == "passkey_added" and e["actor_id"] == u.id for e in entries) and any(e["kind"] == "passkey_removed" and e["actor_id"] == u.id for e in entries))
+    admin.ok("DELETE", f"/admin/users/{u.id}/2fa")
+    expect("an admin's two-factor reset removes the passkeys too", u.ok("GET", "/me/passkeys") == [])
+    _, st, x, _ = sign_in(sd, count=0)
+    expect("...so they no longer sign in", st == 401)
     return n[0], problems
 
 
@@ -2200,6 +2452,7 @@ def tokens_flow(w: World, f: dict):
     expect("with its owner's permissions only", write.call("DELETE", f"/boards/{f['board']}/permanent")[0] == 403)
     for method, path, body in [("GET", "/me/tokens", None), ("POST", "/me/tokens", {"name": "x", "scope": "write"}), ("POST", "/me/password", {"current_password": "x", "new_password": "Hijack-12345678"}),
                                ("POST", "/me/2fa/setup", {}), ("GET", "/me/sessions", None), ("DELETE", "/me/sessions", None), ("GET", "/me/sso", None),
+                               ("GET", "/me/passkeys", None), ("POST", "/me/passkeys/options", {}),
                                ("PATCH", "/me", {"email": "attacker@example.com"})]:
         st, x = write.call(method, path, body)
         expect(f"a token can't {method} {path} ({st} {x})", st == 403 and (x or {}).get("error") == "token_not_allowed")
@@ -2608,9 +2861,19 @@ def sso_flow(w: World):
             st, loc = sso_signin(Client("x"), idp, {"sub": "sub-" + secrets.token_hex(4), "email": f"authz_{RUN}_nobody@allowed.example", "email_verified": True}, pid=pid)
             expect(f"without ALLOW_SIGNUP, unknown people are refused ({loc})", loc == f"/login?sso_error=no_account&provider={pid}")
 
-        # requiring single sign-on
+        # requiring single sign-on: passkeys are another way past it, so they follow the same rule as passwords
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from softkey import Device
+        pk_normal, pk_boss = make_user(a, "pksso"), make_user(a, "pksso_boss")
+        a.ok("PATCH", f"/admin/users/{pk_boss.id}", {"is_super_admin": True})
+        d_normal, d_boss = Device(), Device()
+        expect("passkeys can be added before it is required", pk_add(pk_normal, d_normal) == 200 and pk_add(pk_boss, d_boss) == 200)
         viewer = w.people["viewer"]
         a.ok("PUT", "/admin/sso", {"require_sso": True})
+        _, st, x = pk_login(d_normal)
+        expect(f"with single sign-on required, a normal account's passkey is refused like its password ({st})", st == 403 and (x or {}).get("error") == "sso_required")
+        _, st, x = pk_login(d_boss)
+        expect(f"a super admin's passkey still works, like their password ({st})", st == 200)
         expect("password sessions of normal accounts end", viewer.call("GET", "/me")[0] == 401)
         st, e = Client("x").call("POST", "/auth/login", {"username": uname, "password": "Sso1-" + RUN + "-pw"})
         expect(f"password sign-in is refused for normal accounts ({st} {e})", st == 403 and (e or {}).get("error") == "sso_required")

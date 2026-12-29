@@ -189,7 +189,7 @@ impl FromRequestParts<AppState> for CurrentUser {
         // reverse proxy's Basic auth in front of Kanb, say) are none of our business: the session cookie decides.
         if let Some(token) = bearer(&parts.headers) {
             let user = crate::tokens::authenticate(state, &token, &parts.method, &path).await?;
-            gate(&user, &path, false)?;
+            gate(&user, &path, "token")?;
             let cu = CurrentUser(user);
             parts.extensions.insert(cu.clone());
             return Ok(cu);
@@ -205,8 +205,7 @@ impl FromRequestParts<AppState> for CurrentUser {
         let (last_seen, method) = row.ok_or(AppError::Unauthorized)?;
         // signed in through the provider: it checked who this is (and its own two-factor), so neither an
         // admin-set password nor Kanb's "require two-factor" stands in the way
-        let sso = method == "sso";
-        let user: User = sqlx::query_as(sqlf!(
+        let mut user: User = sqlx::query_as(sqlf!(
             "SELECT {USER_COLUMNS} FROM users u WHERE id = (SELECT user_id FROM sessions WHERE token_hash = $1) AND is_active"
         ))
         .bind(&hash)
@@ -222,7 +221,11 @@ impl FromRequestParts<AppState> for CurrentUser {
                 .await?;
             sqlx::query("UPDATE users SET last_seen_at = now() WHERE id = $1").bind(user.id).execute(&state.db).await?;
         }
-        gate(&user, &path, sso)?;
+        gate(&user, &path, &method)?;
+        // such a session has nothing left to set up: the app must not send it to the "set up two-factor" screen
+        if method == "sso" || method == "passkey" {
+            user.require_2fa = false;
+        }
         let cu = CurrentUser(user);
         parts.extensions.insert(cu.clone());
         Ok(cu)
@@ -239,15 +242,18 @@ pub fn bearer(headers: &HeaderMap) -> Option<String> {
 /// What a signed-in account may still not do. Until an admin-set password has been replaced, only "change my
 /// password" (and reading /me) works; while two-factor sign-in is required and not set up, only setting it up does.
 /// Neither applies to a single sign-on session (the provider checked who this is, and its own two-factor).
-fn gate(user: &User, path: &str, sso: bool) -> AppResult<()> {
-    if sso {
+///
+/// `method` is how the session signed in. A passkey sign-in already was two factors (the device, unlocked with a
+/// fingerprint or PIN), so it is not asked for an authenticator code; it still has to replace an admin-set password.
+fn gate(user: &User, path: &str, method: &str) -> AppResult<()> {
+    if method == "sso" {
         return Ok(());
     }
     if user.must_change_password {
         if !["/me", "/me/password", "/auth/logout"].contains(&path) {
             return Err(AppError::Forbidden);
         }
-    } else if user.require_2fa && !user.totp_enabled && !["/me", "/me/2fa/setup", "/me/2fa/enable", "/auth/logout"].contains(&path) {
+    } else if user.require_2fa && !user.totp_enabled && method != "passkey" && !["/me", "/me/2fa/setup", "/me/2fa/enable", "/auth/logout"].contains(&path) {
         return Err(AppError::TwoFactorRequired);
     }
     Ok(())
@@ -353,15 +359,7 @@ pub async fn login(
     }
     state.throttle.clear(&account);
     let (user_id, _, _, totp_on, signup, super_admin) = row.unwrap();
-    match signup.as_deref() {
-        Some("email") => return Err(AppError::Denied("email_not_confirmed")),
-        Some(_) => return Err(AppError::Denied("pending_approval")),
-        None => {}
-    }
-    // single sign-on required: passwords only for super admins (so a broken provider can't lock everyone out)
-    if !super_admin && crate::sso::required(&state).await {
-        return Err(AppError::Denied("sso_required"));
-    }
+    check_may_sign_in(&state, signup.as_deref(), super_admin).await?;
     if totp_on {
         // step 2: the authenticator code (POST /auth/login/code with this ticket)
         let ticket = crate::twofa::start_challenge(&state, user_id).await?;
@@ -371,8 +369,23 @@ pub async fn login(
     Ok((jar, Json(serde_json::to_value(user).map_err(|e| anyhow::anyhow!(e))?)))
 }
 
+/// What must hold after the person proved who they are (a correct password, a passkey), before a session starts: a
+/// self sign-up that isn't confirmed or approved yet can't sign in, and where single sign-on is required only super
+/// admins may use anything else (so a broken provider can't lock everyone out).
+pub async fn check_may_sign_in(state: &AppState, signup: Option<&str>, super_admin: bool) -> AppResult<()> {
+    match signup {
+        Some("email") => return Err(AppError::Denied("email_not_confirmed")),
+        Some(_) => return Err(AppError::Denied("pending_approval")),
+        None => {}
+    }
+    if !super_admin && crate::sso::required(state).await {
+        return Err(AppError::Denied("sso_required"));
+    }
+    Ok(())
+}
+
 /// Signs the user in: new session row + cookie, "last active", and a sign-in entry in the activity log.
-/// `method`: password | totp | recovery | setup | signup | sso.
+/// `method`: password | totp | recovery | setup | signup | sso | passkey.
 pub async fn start_session(
     state: &AppState,
     user_id: Uuid,
@@ -588,6 +601,9 @@ pub async fn update_me(
     .bind(req.week_start)
     .fetch_one(&state.db)
     .await?;
+    // "set up two-factor" is about this session, which the extractor already worked out; a fresh row would say otherwise
+    let mut user = user;
+    user.require_2fa = u.require_2fa;
     Ok(Json(user))
 }
 

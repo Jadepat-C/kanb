@@ -286,6 +286,10 @@ is `{done, failed: [{id, error}]}`.
 | DELETE | `/me/tokens/{id}` | session only | revoke |
 | POST | `/me/password` | session only | `{current_password, new_password}` |
 | POST | `/me/2fa/setup`, `/me/2fa/enable`, `/me/2fa/disable`, `/me/2fa/recovery` | session only | two-factor sign-in |
+| GET | `/me/passkeys` | session only | your passkeys: `[{id, name, synced, created_at, last_used_at}]` (never the key itself) |
+| POST | `/me/passkeys/options` | session only | start adding a passkey: `{password}` (asked again; not for accounts without one) → `{challenge_id, options}`, the WebAuthn creation options (ES256, discoverable, user verification required, no attestation); 10 passkeys at most |
+| POST | `/me/passkeys` | session only | finish adding it: `{challenge_id, name?, id, response: {clientDataJSON, attestationObject}}` (all binary values base64url) → `{id, name}` |
+| PATCH, DELETE | `/me/passkeys/{id}` | session only | rename `{name}`; remove `{password}` |
 | GET, DELETE | `/me/sessions` | session only | your signed-in devices; sign out the others |
 | DELETE | `/me/sessions/{id}` | session only | sign out one device |
 | GET | `/me/sso` | session only | your single sign-on connections |
@@ -300,6 +304,8 @@ is `{done, failed: [{id, error}]}`.
 | GET | `/auth/options` | what the sign-in page offers (password reset, sign-up, single sign-on), and `standby`: `{data_as_of, uploads}` on a standby server (`uploads`: new files can be uploaded there), else `null` |
 | POST | `/auth/login` | `{username, password}`: sets the session cookie, or answers `{totp_required, ticket}` |
 | POST | `/auth/login/code` | `{ticket, code}`: the two-factor step |
+| POST | `/auth/passkey/options` | start a passkey sign-in (no username; needs the site's own `Origin`, on a web address and not an IP) → `{challenge_id, options}`, the WebAuthn request options |
+| POST | `/auth/passkey/login` | `{challenge_id, id, response: {clientDataJSON, authenticatorData, signature, userHandle}}`: sets the session cookie. A passkey counts as two factors, so no code is asked for. Every refusal answers the same `401 passkey_failed` |
 | POST | `/auth/logout` | sign out |
 | POST | `/auth/setup` | create the first admin on a new server (with the setup code) |
 | POST | `/auth/forgot` | email a password-reset link: `{login}` |

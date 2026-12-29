@@ -29,6 +29,10 @@ pub const LOGIN_IP: Rule = Rule { limit: 30, window: MIN15 };
 pub const LOGIN_ACCOUNT: Rule = Rule { limit: 10, window: MIN15 };
 /// Wrong two-factor codes for one account (each sign-in ticket also allows only 5).
 pub const CODE_ACCOUNT: Rule = Rule { limit: 10, window: MIN15 };
+/// Starting a passkey sign-in: every call counts (it writes a challenge row that expires in minutes).
+pub const PASSKEY_START_IP: Rule = Rule { limit: 120, window: MIN15 };
+/// Refused passkey sign-ins from one address. Its own count, so failed passkeys never lock password sign-ins for an office behind one NAT.
+pub const PASSKEY_FAIL_IP: Rule = Rule { limit: 40, window: MIN15 };
 /// "Forgot password" requests: every request counts, wrong or right.
 pub const FORGOT_IP: Rule = Rule { limit: 10, window: MIN15 };
 pub const FORGOT_ACCOUNT: Rule = Rule { limit: 3, window: Duration::from_secs(60 * 60) };
