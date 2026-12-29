@@ -3,6 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Popover as RPopover } from 'radix-ui'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { endOfDayIso, getWeekStart, isDayEnd, isDayStart, startOfDayIso } from '../lib/dates'
 import { yearOffset } from '../lib/prefs'
 
 /**
@@ -83,7 +84,7 @@ export function DateInput({
   const loc = i18n.language === 'th' ? 'th-TH' : 'en-GB'
   const first = new Date(month.getFullYear(), month.getMonth(), 1)
   const start = new Date(first)
-  start.setDate(1 - ((first.getDay() + 6) % 7)) // weeks start on Monday
+  start.setDate(1 - ((first.getDay() - getWeekStart() + 7) % 7)) // the first day of the week is a Profile setting
   const cells = Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i))
   const today = toYmd(new Date())
   return (
@@ -158,11 +159,24 @@ export function DateInput({
   )
 }
 
-/** 24-hour time, typed: "9", "930", "9:30" all work. */
-export function TimeInput({ value, onChange, disabled, className }: { value: string; onChange: (hhmm: string) => void; disabled?: boolean; className?: string }) {
+/** 24-hour time, typed: "9", "930", "9:30" all work. Emptied = no time ("" is passed on). */
+export function TimeInput({
+  value,
+  onChange,
+  disabled,
+  className,
+  placeholder,
+}: {
+  value: string
+  onChange: (hhmm: string) => void
+  disabled?: boolean
+  className?: string
+  placeholder?: string
+}) {
   const [text, setText] = useState(value)
   useEffect(() => setText(value), [value])
   const commit = () => {
+    if (!text.trim()) return value && onChange('')
     const v = parseTime(text)
     if (v) {
       setText(v)
@@ -173,7 +187,7 @@ export function TimeInput({ value, onChange, disabled, className }: { value: str
     <input
       value={text}
       disabled={disabled}
-      placeholder="HH:mm"
+      placeholder={placeholder ?? 'HH:mm'}
       inputMode="numeric"
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
@@ -183,24 +197,30 @@ export function TimeInput({ value, onChange, disabled, className }: { value: str
   )
 }
 
-/** Date + time for an ISO timestamp (null = no date). A new date gets `defaultTime`. */
+/**
+ * Date + time for an ISO timestamp (null = no date). Leave the time empty for a whole day: a start is then the
+ * beginning of its day and a due the end of it, so a card that starts and is due on the same day never clashes.
+ */
 export function DateTimeInput({
   value,
   onChange,
   disabled,
-  defaultTime = '09:00',
+  kind = 'due',
 }: {
   value: string | null
   onChange: (iso: string | null) => void
   disabled?: boolean
-  defaultTime?: string
+  kind?: 'start' | 'due'
 }) {
+  const { t } = useTranslation()
   const d = value ? new Date(value) : null
+  const whole = !!value && (kind === 'start' ? isDayStart(value) : isDayEnd(value))
   const ymd = d ? toYmd(d) : ''
-  const hhmm = d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : ''
+  const hhmm = d && !whole ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : ''
   const emit = (date: string, time: string) => {
     if (!date) return onChange(null)
-    const [h, m] = (time || defaultTime).split(':').map(Number)
+    if (!time) return onChange(kind === 'start' ? startOfDayIso(date) : endOfDayIso(date))
+    const [h, m] = time.split(':').map(Number)
     const x = fromYmd(date)
     x.setHours(h, m, 0, 0)
     onChange(x.toISOString())
@@ -209,7 +229,7 @@ export function DateTimeInput({
     <div className="flex gap-1">
       <DateInput value={ymd} onChange={(v) => emit(v, hhmm)} disabled={disabled} className="min-w-0 flex-1" />
       <div className="w-[4.25rem] shrink-0">
-        <TimeInput value={hhmm} onChange={(v) => emit(ymd, v)} disabled={disabled || !ymd} />
+        <TimeInput value={hhmm} onChange={(v) => emit(ymd, v)} disabled={disabled || !ymd} placeholder={t('date.allDay')} />
       </div>
     </div>
   )

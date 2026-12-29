@@ -8,6 +8,7 @@ import { cloneElement, memo, useCallback, useRef, useState, type ReactElement, t
 import { useTranslation } from 'react-i18next'
 import type { BoardHelpers, Viewer } from '../lib/board'
 import { selection, useSelected } from '../lib/selection'
+import { fmtDue, fmtStart } from '../lib/dates'
 import { fmtDate } from '../lib/prefs'
 import { avatarUrl, label } from '../lib/user'
 import type { CardSummary, Label, Member, Status } from '../lib/types'
@@ -232,8 +233,8 @@ function Preview({ g }: { g: GlimpseInfo }) {
             {g.done && ' ✓'}
           </span>
         )}
-        {g.start_at && <span>· {t('card.start')}: {fmtDate(g.start_at, true)}</span>}
-        {g.due_at && <span>· {t('card.due')}: {fmtDate(g.due_at, true)}</span>}
+        {g.start_at && <span>· {t('card.start')}: {fmtStart(g.start_at)}</span>}
+        {g.due_at && <span>· {t('card.due')}: {fmtDue(g.due_at)}</span>}
         {g.people.length > 0 && <span>· {g.people.join(', ')}</span>}
         {g.owner && <span>· {t('card.ownerIs', { name: g.owner })}</span>}
       </div>

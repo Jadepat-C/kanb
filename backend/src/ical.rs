@@ -9,7 +9,8 @@ use axum::{
     http::{HeaderValue, header},
     response::{IntoResponse, Response},
 };
-use chrono::{DateTime, Local, Timelike, Utc};
+use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -147,19 +148,21 @@ fn utc(d: DateTime<Utc>) -> String {
     d.format("%Y%m%dT%H%M%SZ").to_string()
 }
 
-fn is_midnight(d: DateTime<Utc>) -> bool {
-    let l = d.with_timezone(&Local);
-    l.hour() == 0 && l.minute() == 0
+/// No time of day set: a start at 00:00, or a due at 23:59 (the end of the day) or, from older cards, at 00:00.
+fn is_whole_day(d: DateTime<Utc>, tz: Tz) -> bool {
+    crate::tz::is_day_start(d, tz) || crate::tz::is_day_end(d, tz)
 }
 
 pub async fn feed(State(state): State<AppState>, Path(file): Path<String>, Query(q): Query<FeedQuery>) -> AppResult<Response> {
     let token = file.strip_suffix(".ics").unwrap_or(&file);
-    let row: Option<(Uuid, bool, String)> =
-        sqlx::query_as("SELECT id, is_super_admin, locale FROM users WHERE calendar_token_hash = $1 AND is_active AND deleted_at IS NULL")
+    let row: Option<(Uuid, bool, Option<String>)> =
+        sqlx::query_as("SELECT id, is_super_admin, time_zone FROM users WHERE calendar_token_hash = $1 AND is_active AND deleted_at IS NULL")
             .bind(token_hash(token))
             .fetch_optional(&state.db)
             .await?;
-    let (uid, superadmin, _locale) = row.ok_or(AppError::NotFound)?;
+    let (uid, superadmin, zone) = row.ok_or(AppError::NotFound)?;
+    // whole-day cards are all-day events on the days they fall on in this person's own time zone
+    let tz = crate::tz::of(zone.as_deref());
     let (mut all, mut only_mine): (bool, bool) =
         sqlx::query_as("SELECT calendar_all, calendar_only_mine FROM users WHERE id = $1").bind(uid).fetch_one(&state.db).await?;
     // links made before the settings existed carried ?scope=mine|all
@@ -209,17 +212,17 @@ pub async fn feed(State(state): State<AppState>, Path(file): Path<String>, Query
         let start = it.start_at.filter(|s| *s <= it.due_at);
         match start {
             // start → due: all-day span if both are at midnight, otherwise exact times
-            Some(s) if is_midnight(s) && is_midnight(it.due_at) => {
-                fold(&format!("DTSTART;VALUE=DATE:{}", s.with_timezone(&Local).format("%Y%m%d")), &mut out);
-                fold(&format!("DTEND;VALUE=DATE:{}", (it.due_at.with_timezone(&Local) + chrono::Duration::days(1)).format("%Y%m%d")), &mut out);
+            Some(s) if is_whole_day(s, tz) && is_whole_day(it.due_at, tz) => {
+                fold(&format!("DTSTART;VALUE=DATE:{}", s.with_timezone(&tz).format("%Y%m%d")), &mut out);
+                fold(&format!("DTEND;VALUE=DATE:{}", (it.due_at.with_timezone(&tz) + chrono::Duration::days(1)).format("%Y%m%d")), &mut out);
             }
             Some(s) => {
                 fold(&format!("DTSTART:{}", utc(s)), &mut out);
                 fold(&format!("DTEND:{}", utc(it.due_at.max(s + chrono::Duration::minutes(30)))), &mut out);
             }
             // due only: all-day when due at midnight, otherwise a 30-minute slot at the due time
-            None if is_midnight(it.due_at) => {
-                let d = it.due_at.with_timezone(&Local);
+            None if is_whole_day(it.due_at, tz) => {
+                let d = it.due_at.with_timezone(&tz);
                 fold(&format!("DTSTART;VALUE=DATE:{}", d.format("%Y%m%d")), &mut out);
                 fold(&format!("DTEND;VALUE=DATE:{}", (d + chrono::Duration::days(1)).format("%Y%m%d")), &mut out);
             }

@@ -12,6 +12,7 @@ import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useContext, createContext, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CardGlimpse, type GlimpseInfo } from './CardTile'
+import { endOfDayIso, isDayEnd, startOfWeek } from '../lib/dates'
 import { fmtDate } from '../lib/prefs'
 import { Button, Popover } from './ui'
 
@@ -40,19 +41,16 @@ type Mode = 'month' | 'week'
 const pad = (n: number) => String(n).padStart(2, '0')
 export const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
-/** Weeks start on Monday. */
-const startOfWeek = (d: Date) => addDays(d, -((d.getDay() + 6) % 7))
-
 export function visibleRange(cursor: Date, mode: Mode): { start: Date; days: number } {
   if (mode === 'week') return { start: startOfWeek(cursor), days: 7 }
   return { start: startOfWeek(new Date(cursor.getFullYear(), cursor.getMonth(), 1)), days: 42 }
 }
 
-/** New due date on `day`, keeping the card's time of day (09:00 for cards that had none). */
+/** New due date on `day`, keeping the card's time of day; a card without one stays a whole-day due. */
 function moveTo(day: Date, previous: string | null) {
-  const p = previous ? new Date(previous) : null
-  const d = new Date(day.getFullYear(), day.getMonth(), day.getDate(), p ? p.getHours() : 9, p ? p.getMinutes() : 0)
-  return d.toISOString()
+  if (!previous || isDayEnd(previous)) return endOfDayIso(dayKey(day))
+  const p = new Date(previous)
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), p.getHours(), p.getMinutes()).toISOString()
 }
 
 export function Calendar({
@@ -470,7 +468,7 @@ function DraggableChip({ item, onOpen, draggable, itemMenu }: { item: CalItem; o
 function Chip({ item, onClick, ghost }: { item: CalItem; onClick?: () => void; ghost?: boolean }) {
   const { i18n } = useTranslation()
   const due = item.due ? new Date(item.due) : null
-  const time = due && (due.getHours() || due.getMinutes()) ? due.toLocaleTimeString(i18n.language === 'th' ? 'th-TH' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : ''
+  const time = due && !isDayEnd(item.due!) && (due.getHours() || due.getMinutes()) ? due.toLocaleTimeString(i18n.language === 'th' ? 'th-TH' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : ''
   const overdue = !item.done && due && due < new Date()
   return (
     <button

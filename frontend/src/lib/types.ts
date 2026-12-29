@@ -37,6 +37,10 @@ export interface User {
   phone_code: string | null
   contact_links: ContactLink[]
   show_email: boolean
+  /** IANA name such as Asia/Bangkok, kept in step with the computer's time zone */
+  time_zone: string | null
+  /** first day of the week: 0 Sunday, 1 Monday */
+  week_start: 0 | 1
   /** a super admin shows everyone's email on profile cards (Admin → Security) */
   emails_forced: boolean
   created_at: string
@@ -239,7 +243,8 @@ export interface CardTemplate {
 export function templateDue(t: Pick<CardTemplate, 'due_in_days'>): string | null {
   if (t.due_in_days == null) return null
   const d = new Date()
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + t.due_in_days, 9, 0).toISOString()
+  // a due "in N days" has no time of day: it ends with that day
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + t.due_in_days, 23, 59, 59, 999).toISOString()
 }
 
 export interface BoardDetail {

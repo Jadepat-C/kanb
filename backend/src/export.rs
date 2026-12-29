@@ -13,7 +13,8 @@ use axum::{
     http::{HeaderValue, header},
     response::{IntoResponse, Response},
 };
-use chrono::{DateTime, Local, Utc};
+use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
 use object_store::{ObjectStoreExt, path::Path as ObjPath};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -202,8 +203,11 @@ fn assign_paths(files: &mut [XFile], cards: &[XCard]) {
     }
 }
 
-fn local(d: &Option<DateTime<Utc>>) -> String {
-    d.map(|d| d.with_timezone(&Local).format("%d/%m/%Y %H:%M").to_string()).unwrap_or_default()
+/// "dd/mm/yyyy HH:mm" in the exporter's own time zone; a whole-day start or due (no time set) is the date alone.
+fn local(d: &Option<DateTime<Utc>>, tz: Tz) -> String {
+    let Some(d) = *d else { return String::new() };
+    let l = d.with_timezone(&tz);
+    if crate::tz::is_day_start(d, tz) || crate::tz::is_day_end(d, tz) { l.format("%d/%m/%Y").to_string() } else { l.format("%d/%m/%Y %H:%M").to_string() }
 }
 
 /// minutes → "1.5" (hours, at most two decimals)
@@ -212,7 +216,7 @@ fn hours(m: i32) -> String {
     h.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-fn csv(cards: &[XCard]) -> Vec<u8> {
+fn csv(cards: &[XCard], tz: Tz) -> Vec<u8> {
     let q = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
     let mut out = String::from("\u{feff}");
     let head = [
@@ -231,14 +235,14 @@ fn csv(cards: &[XCard]) -> Vec<u8> {
             c.priority.to_string(),
             c.labels.join(", "),
             c.assignees.join(", "),
-            local(&c.start_at),
-            local(&c.due_at),
-            local(&c.done_at),
+            local(&c.start_at, tz),
+            local(&c.due_at, tz),
+            local(&c.done_at, tz),
             c.waits_for.iter().map(|n| format!("#{n}")).collect::<Vec<_>>().join(", "),
-            local(&Some(c.created_at)),
+            local(&Some(c.created_at), tz),
             c.created_by.clone().unwrap_or_default(),
             c.owner.clone().unwrap_or_default(),
-            local(&c.archived_at),
+            local(&c.archived_at, tz),
             c.estimate_minutes.map(hours).unwrap_or_default(),
             if c.logged_minutes > 0 { hours(c.logged_minutes as i32) } else { String::new() },
             c.description.clone(),
@@ -272,7 +276,9 @@ pub async fn export_board(
     board_access_incl_archived(&state.db, &u, board_id).await?;
     let _slot = crate::heavy(&state).await;
     let x = collect(&state, board_id).await?;
-    let base = format!("{}-{}", x.name.trim(), Local::now().format("%Y-%m-%d"));
+    // dates in the exporter's own time zone
+    let tz = crate::tz::of_user(&state.db, u.id).await;
+    let base = format!("{}-{}", x.name.trim(), Utc::now().with_timezone(&tz).format("%Y-%m-%d"));
     let format = q.format.as_deref().unwrap_or("json");
     if !matches!(format, "csv" | "json" | "zip") {
         return Err(AppError::BadRequest("invalid_format"));
@@ -280,7 +286,7 @@ pub async fn export_board(
     tracing::info!(board = %board_id, by = %u.username, format, "board exported");
     match format {
         "csv" => {
-            let b = csv(&x.cards);
+            let b = csv(&x.cards, tz);
             let len = b.len() as u64;
             Ok(download(Body::from(b), "text/csv; charset=utf-8", &format!("{base}.csv"), Some(len)))
         }
@@ -304,7 +310,7 @@ pub async fn export_board(
                 .map_err(AppError::Internal)
             };
             put(&mut zw, "board.json", opts, &serde_json::to_vec_pretty(&x.json).map_err(|e| anyhow::anyhow!(e))?)?;
-            put(&mut zw, "cards.csv", opts, &csv(&x.cards))?;
+            put(&mut zw, "cards.csv", opts, &csv(&x.cards, tz))?;
             for f in x.files.iter().filter(|f| !f.path.is_empty()) {
                 let bytes = match state.store.get(&ObjPath::from(f.object_key.as_str())).await {
                     Ok(o) => o.bytes().await.map_err(|e| anyhow::anyhow!(e))?,

@@ -22,6 +22,18 @@ need configuration changes or break your data, and the image tag `:1` follows th
   dragging it to *Unassigned* removes everyone. Lanes by label, priority, status and department are unchanged.
 
 ### Changed
+- **Dates and times follow each person.** Picking a start or due date no longer fills in a time: leave the time empty
+  for a *whole day* (the box says "All day"). A start with no time is the beginning of its day and a due with no time is
+  the end of it, so a card that starts and is due on the same day no longer gives an error, and nothing is overdue until
+  its day is over. Typing a time still works, and emptying the box goes back to the whole day. Cards made on the Gantt
+  chart or by dropping on a calendar day, templates with "due in N days", and the new-card dialog work the same way;
+  dates without a time show just the date. Cards that already have a time keep it.
+- **Time zones.** Each account stores its time zone, kept in step with the computer you use (Profile shows it).
+  Emails, chat messages, the calendar feed (.ics, where whole-day cards become all-day events) and board exports now
+  write times in the person's own zone instead of the server's. Board channels (webhooks, group chats) are shared, so
+  they keep the server's zone.
+- **First day of the week** is a Profile setting (Monday or Sunday). The date picker, the calendar and the Gantt chart
+  follow it.
 - **The Boards page remembers its filters.** The name filter, the owner filter and the Active / Archived tab stay as
   you left them when you open a board and come back, for as long as the tab stays open (per person).
 - **Board filters.** *Whose cards* now lets you pick what the people are: *Assigned or owner*, *Assigned* or *Owner*.

@@ -11,6 +11,7 @@ import { Avatar, Button, Dialog, Spinner } from '../components/ui'
 import { api } from '../lib/api'
 import { groupCards } from '../lib/board'
 import { setLocale } from '../lib/i18n'
+import { fmtDue, fmtStart } from '../lib/dates'
 import { fmtDate, fmtRelative, fmtSize, isDark, setTheme } from '../lib/prefs'
 import type { CardSummary, Label, List, Status } from '../lib/types'
 
@@ -382,12 +383,12 @@ function PublicCard({
                 </span>,
               )}
             {c!.priority > 0 && row(t('card.priority'), <Stars value={c!.priority} />)}
-            {c!.start_at && row(t('card.start'), fmtDate(c!.start_at, true))}
+            {c!.start_at && row(t('card.start'), fmtStart(c!.start_at))}
             {c!.due_at &&
               row(
                 t('card.due'),
                 <span className="flex items-center gap-1">
-                  <CalendarDays size={13} /> {fmtDate(c!.due_at, true)}
+                  <CalendarDays size={13} /> {fmtDue(c!.due_at)}
                 </span>,
               )}
             <p className="border-t border-line pt-2.5 text-xs text-muted">
