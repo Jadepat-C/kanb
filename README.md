@@ -15,7 +15,8 @@ It works in English and Thai, in light and dark, and on phones, tablets and desk
 
 - **Boards and cards:** columns with drag and drop and WIP limits; cards with Markdown, checklists, attachments,
   comments, labels, assignees, priority, dates, custom statuses and dependencies. Each card has Activity, Timesheet
-  and Details tabs.
+  and Details tabs. The editor folds headings and bullets, accepts safe HTML and turns pasted spreadsheet cells into
+  tables you edit as a grid.
 - **Views:** board, swimlanes, calendar, Gantt chart, analytics, a calendar across all your boards, and My day: what
   you need to do today across every board. Search (Ctrl+K) starts with the cards you opened last.
 - **Analytics:** throughput, lead and cycle time, burn-up, due dates ahead and workload, on a dashboard you can
@@ -25,8 +26,8 @@ It works in English and Thai, in light and dark, and on phones, tablets and desk
 - **Time tracking:** a timer or time entered by hand, estimates, and a timesheet per card.
 - **Import and export:** from Trello, Wekan, another Kanb or any CSV; to CSV, JSON or a ZIP with every file.
 - **Accounts and security:** admins create accounts (sign-up is optional), roles per board built from a permission
-  matrix, two-factor sign-in, single sign-on (Google, Microsoft, Keycloak, any OpenID Connect), API tokens, and
-  encrypted secrets. Files never leave your server.
+  matrix, two-factor sign-in, passkeys, single sign-on (Google, Microsoft, Keycloak, any OpenID Connect), API tokens,
+  and encrypted secrets. Files never leave your server.
 - **Everywhere:** English and ไทย, light and dark, phones and tablets, and it installs like an app.
 
 The full list is on the wiki: **[Features](https://github.com/Jadepat-C/kanb/wiki/Features)**.
