@@ -41,6 +41,8 @@ jobs:
       - run: npm ci
       - run: npx tsc -b
       - run: npm run build
+      # the image builds the web part with only frontend/ and a few docs files in reach: catch a missing COPY here, not at release
+      - run: docker build --target web ..
 
   permissions:
     name: permission tests

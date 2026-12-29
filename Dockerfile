@@ -6,8 +6,8 @@ WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
-# the API reference shown in the app (imported as ../../../docs/api.md from /web/src/pages)
-COPY docs/api.md /docs/api.md
+# the API reference and the Help page text shown in the app (imported as ../../../docs/*.md from /web/src/pages)
+COPY docs/api.md docs/help.en.md docs/help.th.md /docs/
 RUN npm run build
 
 FROM rust:1-alpine AS api
