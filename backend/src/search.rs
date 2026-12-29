@@ -89,6 +89,7 @@ pub async fn search(
     .bind(number)
     .fetch_all(&state.db)
     .await?;
+    let cards = cards.into_iter().map(|mut c| { c.snippet = crate::notify::plain(&c.snippet); c }).collect();
 
     Ok(Json(SearchResult { boards, cards }))
 }

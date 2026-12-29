@@ -312,7 +312,47 @@ async fn email(state: &AppState, m: &Message) -> Result<(), String> {
 }
 
 /// First ~140 characters of a comment/description, on one line.
+/// HTML tags a description may contain (colours, highlights, details …; the web app shows them formatted). In plain-text
+/// places (emails, chat messages, search results) they are dropped, so "<span style=…>" never shows up as text.
+const HTML_TAGS: &[&str] = &[
+    "a", "b", "blockquote", "br", "code", "dd", "del", "details", "div", "dl", "dt", "em", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i", "img", "ins",
+    "kbd", "li", "mark", "ol", "p", "pre", "q", "s", "samp", "section", "span", "strike", "strong", "sub", "summary", "sup", "table", "tbody", "td",
+    "tfoot", "th", "thead", "tr", "tt", "u", "ul", "var",
+];
+
+/// `text` without those tags (a line break becomes a space). Other "<…>" (like `Vec<Uuid>`) is kept, and so is a tag that
+/// never closes; one cut off at the very end (a shortened excerpt) is dropped.
+pub fn plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find('<') {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i + 1..];
+        let body = tail.strip_prefix('/').unwrap_or(tail);
+        let name_len = body.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(body.len());
+        let name = body[..name_len].to_ascii_lowercase();
+        let known = name_len > 0 && HTML_TAGS.contains(&name.as_str()) && body[name_len..].starts_with(|c: char| c.is_whitespace() || c == '/' || c == '>');
+        match (known, tail.find('>')) {
+            (true, Some(end)) => {
+                if name == "br" {
+                    out.push(' ');
+                }
+                rest = &tail[end + 1..];
+            }
+            // a known tag with no end: the text was cut in the middle of it
+            (true, None) if tail.len() < 300 => rest = "",
+            _ => {
+                out.push('<');
+                rest = tail;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 pub fn snippet(text: &str) -> String {
+    let text = plain(text);
     let one: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if one.chars().count() > 140 { format!("{}…", one.chars().take(140).collect::<String>()) } else { one }
 }
@@ -703,6 +743,18 @@ async fn activity(state: &AppState) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn plain_drops_accepted_html_only() {
+        assert_eq!(super::plain(r#"a <span style="color:#e03131">red</span> and <mark>marked</mark><br>next <u>u</u>"#), "a red and marked next u");
+        assert_eq!(super::plain("Vec<Uuid> and <name> stay, 1 < 2 > 0"), "Vec<Uuid> and <name> stay, 1 < 2 > 0");
+        assert_eq!(super::plain("<DIV class=x>big</DIV>"), "big");
+        // cut off in the middle of a tag (a shortened excerpt)
+        assert_eq!(super::plain(r#"start <span style="colo"#), "start ");
+        // a tag-like name that only starts with a known one is not one
+        assert_eq!(super::plain("<spanner>x</spanner>"), "<spanner>x</spanner>");
+        assert_eq!(super::snippet("<mark>hi</mark>\n\nthere"), "hi there");
+    }
+
     #[test]
     fn finds_mentions() {
         let m = super::mentions("hi @Somchai and @nok_2, mail me@example.com, @a, (@bob.smith). @ใจดี");
