@@ -290,30 +290,52 @@ pub async fn insert_card(
     extra: Value,
 ) -> AppResult<(Uuid, Vec<Uuid>)> {
     let mut tx = state.db.begin().await?;
+    let made = insert_card_in(&mut tx, board_id, list_id, actor, title, description, None, due_at, tpl, top, assignees, extra).await?;
+    tx.commit().await?;
+    Ok(made)
+}
+
+/// `insert_card` inside the caller's transaction (the caller commits), with an optional start date. Recurring cards use
+/// it so the counter in their title moves on only when the card is really made.
+#[allow(clippy::too_many_arguments)]
+pub async fn insert_card_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    board_id: Uuid,
+    list_id: Uuid,
+    actor: Uuid,
+    title: &str,
+    description: &str,
+    start_at: Option<DateTime<Utc>>,
+    due_at: Option<DateTime<Utc>>,
+    tpl: Option<&crate::templates::Template>,
+    top: bool,
+    assignees: &[Uuid],
+    extra: Value,
+) -> AppResult<(Uuid, Vec<Uuid>)> {
     let (number, auto): (i32, Value) =
         sqlx::query_as("UPDATE boards SET card_seq = card_seq + 1, updated_at = now() WHERE id = $1 RETURNING card_seq, auto_assign")
         .bind(board_id)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut **tx)
         .await?;
     // serialize inserts into the same list so two concurrent drops can't get the same position key
-    sqlx::query("SELECT 1 FROM lists WHERE id = $1 FOR UPDATE").bind(list_id).execute(&mut *tx).await?;
+    sqlx::query("SELECT 1 FROM lists WHERE id = $1 FOR UPDATE").bind(list_id).execute(&mut **tx).await?;
     let keys: Vec<(String,)> =
         sqlx::query_as(r#"SELECT position FROM cards WHERE list_id = $1 AND archived_at IS NULL ORDER BY position COLLATE "C""#)
             .bind(list_id)
-            .fetch_all(&mut *tx)
+            .fetch_all(&mut **tx)
             .await?;
     let keys: Vec<String> = keys.into_iter().map(|k| k.0).collect();
     let index = if top { 0 } else { keys.len() };
     let pos = position_at(&keys, index);
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO cards (id, board_id, list_id, number, title, description, position, created_by, due_at, priority, status_id)
+        "INSERT INTO cards (id, board_id, list_id, number, title, description, position, created_by, due_at, priority, status_id, start_at)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
                  COALESCE((SELECT $11 WHERE EXISTS (SELECT 1 FROM list_statuses WHERE list_id = $3 AND status_id = $11)),
                           (SELECT ls.status_id FROM list_statuses ls JOIN board_statuses s ON s.id = ls.status_id
                            WHERE ls.list_id = $3 ORDER BY s.position, s.name LIMIT 1),
                           $11,
-                          (SELECT id FROM board_statuses WHERE board_id = $2 ORDER BY position, name LIMIT 1)))",
+                          (SELECT id FROM board_statuses WHERE board_id = $2 ORDER BY position, name LIMIT 1)), $12)",
     )
     .bind(id)
     .bind(board_id)
@@ -326,7 +348,8 @@ pub async fn insert_card(
     .bind(due_at)
     .bind(tpl.as_ref().map(|t| t.priority).unwrap_or(0))
     .bind(tpl.as_ref().and_then(|t| t.status_id))
-    .execute(&mut *tx)
+    .bind(start_at)
+    .execute(&mut **tx)
     .await?;
     if let Some(t) = tpl {
         sqlx::query(
@@ -335,11 +358,11 @@ pub async fn insert_card(
         .bind(id)
         .bind(board_id)
         .bind(&t.label_ids)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     }
-    sync_done(&mut tx, id).await?;
-    let (list_name,): (String,) = sqlx::query_as("SELECT name FROM lists WHERE id = $1").bind(list_id).fetch_one(&mut *tx).await?;
+    sync_done(tx, id).await?;
+    let (list_name,): (String,) = sqlx::query_as("SELECT name FROM lists WHERE id = $1").bind(list_id).fetch_one(&mut **tx).await?;
     let wanted: Vec<Uuid> = if !assignees.is_empty() {
         assignees.to_vec()
     } else if let Some(t) = tpl.filter(|t| !t.assignee_ids.is_empty()) {
@@ -355,15 +378,14 @@ pub async fn insert_card(
     .bind(id)
     .bind(board_id)
     .bind(&wanted)
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut **tx)
     .await?;
     let assigned: Vec<Uuid> = assigned.into_iter().map(|a| a.0).collect();
     let mut data = json!({ "list": list_name });
     if let (Some(d), Some(extra)) = (data.as_object_mut(), extra.as_object()) {
         d.extend(extra.clone());
     }
-    log_event(&mut tx, id, board_id, actor, "created", data).await?;
-    tx.commit().await?;
+    log_event(tx, id, board_id, actor, "created", data).await?;
     Ok((id, assigned))
 }
 

@@ -22,6 +22,7 @@ mod import;
 mod import_formats;
 mod mail;
 mod notify;
+mod patterns;
 mod perms;
 mod position;
 mod public;

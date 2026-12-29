@@ -577,7 +577,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, calendar_filters_flow, time_zone_flow, tokens_flow, getting_started_flow):
+        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, calendar_filters_flow, time_zone_flow, recurring_dates_flow, tokens_flow, getting_started_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1189,6 +1189,41 @@ def time_zone_flow(w: World, f: dict):
     expect("an empty time zone goes back to the server's", o.ok("GET", "/me")["time_zone"] is None)
     o.ok("PATCH", "/me", {"week_start": 1})
     o.ok("DELETE", "/me/calendar-feed")
+    return n[0], problems
+
+
+def recurring_dates_flow(w: World, f: dict):
+    """Recurring cards: a start and due date on the schedule, the template's due date as the default, and the checks."""
+    expect, problems, n = checker("recurring dates")
+    o = w.people["owner"]
+    B = o.ok("POST", "/boards", {"name": "authz recur " + RUN, "description": "", "lists": ["L"]})
+    D = o.ok("GET", f"/boards/{B['id']}")
+    L = D["lists"][0]["id"]
+    tpl = o.ok("POST", f"/boards/{B['id']}/templates", {"name": "authz tpl", "title": "Report {dd/mm/yyyy} #{###}", "description": "Week {#}", "due_in_days": 3})["id"]
+    rule = {"template_id": tpl, "list_id": L, "freq": "daily", "every": 1, "at_time": "08:30", "enabled": False}
+    st, a = o.call("POST", f"/boards/{B['id']}/recurrences", rule)
+    expect("a rule that says nothing about dates takes the template's due date at its own time",
+           st == 200 and a["due_days"] == 3 and a["due_time"].startswith("08:30") and a["start_days"] is None and a["next_number"] == 1)
+    st, b = o.call("POST", f"/boards/{B['id']}/recurrences", {**rule, "start_days": 0, "start_time": "09:00", "due_days": 2, "due_time": None, "next_number": 12})
+    expect("its own start and due are kept (due with no time = the whole day)",
+           st == 200 and b["start_days"] == 0 and b["start_time"].startswith("09:00") and b["due_days"] == 2 and b["due_time"] is None and b["next_number"] == 12)
+    st, c = o.call("POST", f"/boards/{B['id']}/recurrences", {**rule, "due_days": None})
+    expect("saying 'no due date' beats the template's", st == 200 and c["due_days"] is None and c["start_days"] is None)
+    bad = lambda label, body: expect(label, o.call("POST", f"/boards/{B['id']}/recurrences", {**rule, **body})[0] == 400)
+    bad("a due date before the start is refused", {"start_days": 5, "due_days": 2})
+    bad("the same day with the due time before the start time is refused", {"start_days": 1, "start_time": "10:00", "due_days": 1, "due_time": "09:00"})
+    bad("more than a year ahead is refused", {"due_days": 400})
+    bad("a negative number of days is refused", {"start_days": -1})
+    bad("a time that isn't one is refused", {"due_days": 1, "due_time": "25:00"})
+    bad("the number has to be positive", {"next_number": 0})
+    st, d = o.call("POST", f"/boards/{B['id']}/recurrences", {**rule, "start_days": 1, "start_time": "10:00", "due_days": 1, "due_time": "10:00"})
+    expect("the same day, due at the start time, is fine", st == 200)
+    st, e = o.call("PATCH", f"/recurrences/{b['id']}", {"due_days": None, "start_days": None})
+    expect("clearing both removes their times too", st == 200 and e["due_days"] is None and e["start_time"] is None and e["due_time"] is None)
+    st, g = o.call("PATCH", f"/recurrences/{b['id']}", {"every": 2})
+    expect("changing something else keeps the dates (none here) and does not bring the template's back", st == 200 and g["due_days"] is None)
+    st, h = o.call("PATCH", f"/recurrences/{a['id']}", {"due_days": 7, "due_time": "17:00"})
+    expect("a due date can be changed later", st == 200 and h["due_days"] == 7 and h["due_time"].startswith("17:00"))
     return n[0], problems
 
 
