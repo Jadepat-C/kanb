@@ -237,7 +237,7 @@ pub async fn system(State(state): State<AppState>, _a: SuperAdmin) -> AppResult<
     let (users, active_30d, boards, cards): (i64, i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM users WHERE deleted_at IS NULL AND is_active),
                 (SELECT count(*) FROM users WHERE deleted_at IS NULL AND is_active AND last_seen_at > now() - interval '30 days'),
-                (SELECT count(*) FROM boards WHERE archived_at IS NULL),
+                (SELECT count(*) FROM boards WHERE archived_at IS NULL AND NOT is_tutorial),
                 (SELECT count(*) FROM cards WHERE archived_at IS NULL)",
     )
     .fetch_one(db)

@@ -427,6 +427,8 @@ export function BoardsTab({ users }: { users: User[] }) {
   const q = useQuery({ queryKey: ['admin-boards'], queryFn: () => api.get<AdminBoard[]>('/admin/boards') })
   const [filter, setFilter] = useState('')
   const [orphansOnly, setOrphansOnly] = useState(false)
+  // personal "Getting started" boards stay out of sight unless an admin asks for them
+  const [showTutorial, setShowTutorial] = useState(false)
   const [adding, setAdding] = useState<AdminBoard | null>(null)
   const [managing, setManaging] = useState<string | null>(null)
   const nav = useNavigate()
@@ -491,10 +493,10 @@ export function BoardsTab({ users }: { users: User[] }) {
   const rowMenu = (b: AdminBoard, row: ReactElement) => <ContextMenu trigger={row}>{items(CTX, b)}</ContextMenu>
   const orphan = (b: AdminBoard) => !b.owners.some((o) => o.active)
   const f = filter.trim().toLowerCase()
-  const boards = (q.data ?? []).filter(
-    (b) => (!f || b.name.toLowerCase().includes(f)) && (!orphansOnly || orphan(b)),
-  )
-  const orphans = (q.data ?? []).filter((b) => !b.archived_at && orphan(b)).length
+  const tutorials = (q.data ?? []).filter((b) => b.is_tutorial).length
+  const visible = (q.data ?? []).filter((b) => showTutorial || !b.is_tutorial)
+  const boards = visible.filter((b) => (!f || b.name.toLowerCase().includes(f)) && (!orphansOnly || orphan(b)))
+  const orphans = visible.filter((b) => !b.archived_at && orphan(b)).length
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -503,6 +505,12 @@ export function BoardsTab({ users }: { users: User[] }) {
           <input type="checkbox" checked={orphansOnly} onChange={(e) => setOrphansOnly(e.target.checked)} className="accent-[var(--color-accent)]" />
           {t('adminBoards.orphansOnly')}
         </label>
+        {tutorials > 0 && (
+          <label className="flex items-center gap-2 text-sm" title={t('adminBoards.tutorialHint')}>
+            <input type="checkbox" checked={showTutorial} onChange={(e) => setShowTutorial(e.target.checked)} className="accent-[var(--color-accent)]" data-testid="show-tutorial" />
+            {t('adminBoards.showTutorial', { count: tutorials })}
+          </label>
+        )}
         {orphans > 0 && (
           <span className="flex items-center gap-1 text-sm text-amber-700 dark:text-amber-400">
             <AlertTriangle size={14} /> {t('adminBoards.orphans', { count: orphans })}
