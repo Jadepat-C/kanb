@@ -2,8 +2,9 @@
  * The board split into rows (lanes) by assignee, label, priority, status or department, with the columns repeated in
  * every lane. Each person picks their own grouping (kept in this browser, per board).
  *
- * A card sits in exactly one lane. With several assignees or labels that is the first one in the board's order (the
- * members' names, the labels' names); a card's department is that of this first assignee. Dragging a card to another
+ * In person lanes a card sits in the lane of each of its assignees (and in "Unassigned" when it has none). In the other
+ * kinds of lanes it sits in exactly one: with several labels the first in the board's order, and a card's department
+ * is that of its first assignee. Dragging a card (from the lane it is dragged out of) to another
  * lane changes that field: the lane it came from is swapped for the new one (other assignees or labels stay), and the
  * "none" lane clears the field. Department lanes can't be changed by dragging (a card has no department of its own).
  *
@@ -71,7 +72,11 @@ interface Lane {
   avatar?: { name: string; color: string; src?: string }
 }
 
-type Cells = Record<string, string[]> // `${lane}|${list}` → card ids, in order
+type Cells = Record<string, string[]> // `${lane}|${list}` → placements (`card@lane`), in order
+/** A card can be in several lanes at once, so what is dragged is one placement of it: `card@lane`. */
+const placement = (card: string, lane: string) => `${card}@${lane}`
+const placedCard = (p: string) => p.slice(0, p.indexOf('@'))
+const placedLane = (p: string) => p.slice(p.indexOf('@') + 1)
 
 const cellKey = (lane: string, list: string) => `${lane}|${list}`
 const splitCell = (k: string) => {
@@ -137,6 +142,15 @@ export function Swimlanes({
     }
   }
 
+  /** every lane a card shows in */
+  const lanesOf = (c: CardSummary): string[] => {
+    if (by === 'assignee') {
+      const mine = c.assignee_ids.filter((x) => memberOrder.has(x)).sort((x, y) => memberOrder.get(x)! - memberOrder.get(y)!)
+      return mine.length ? mine : ['none']
+    }
+    return [laneOf(c)]
+  }
+
   const allLanes: Lane[] = useMemo(() => {
     const none = { key: 'none', name: t(`lanes.none_${by}`) }
     switch (by) {
@@ -164,7 +178,7 @@ export function Swimlanes({
       for (const id of visible[l.id] ?? []) {
         const c = cardsById.get(id)
         if (!c) continue
-        ;(out[cellKey(laneOf(c), l.id)] ??= []).push(id)
+        for (const lane of lanesOf(c)) (out[cellKey(lane, l.id)] ??= []).push(placement(id, lane))
       }
     }
     return out
@@ -201,7 +215,8 @@ export function Swimlanes({
       const from = findCell(activeId, cs)
       const to = findCell(overId, cs)
       if (!from || !to || from === to) return cs
-      const target = (cs[to] ?? []).filter((x) => x !== activeId)
+      // the card may already be in the lane it is dragged into: one placement of it is enough there
+      const target = (cs[to] ?? []).filter((x) => x !== activeId && placedCard(x) !== placedCard(activeId))
       const at = target.indexOf(overId)
       target.splice(at >= 0 ? at : target.length, 0, activeId)
       return { ...cs, [from]: cs[from].filter((x) => x !== activeId), [to]: target }
@@ -254,7 +269,8 @@ export function Swimlanes({
     let cs = override
     if (!cs) return
     const target = findCell(activeId, cs)
-    const card = cardsById.get(activeId)
+    const cardId = placedCard(activeId)
+    const card = cardsById.get(cardId)
     if (!target || !card) return setOverride(null)
     // reordering inside one cell
     if (e.over) {
@@ -269,16 +285,17 @@ export function Swimlanes({
       }
     }
     const { lane, list } = splitCell(target)
-    const fromLane = laneOf(card)
+    // the lane it was dragged out of (the card may be in others too, and they stay)
+    const fromLane = placedLane(activeId)
     // where in the whole column: after the card above it in this cell, or before the one below
     const vis = cs[target]
     const i = vis.indexOf(activeId)
-    const fullOrder = (full[list] ?? []).filter((x) => x !== activeId)
+    const fullOrder = (full[list] ?? []).filter((x) => x !== cardId)
     let index: number
-    if (i > 0) index = fullOrder.indexOf(vis[i - 1]) + 1
-    else if (vis.length > 1) index = Math.max(0, fullOrder.indexOf(vis[1]))
+    if (i > 0) index = fullOrder.indexOf(placedCard(vis[i - 1])) + 1
+    else if (vis.length > 1) index = Math.max(0, fullOrder.indexOf(placedCard(vis[1])))
     else index = filtering || lane !== fromLane ? fullOrder.length : 0
-    const moved = card.list_id !== list || (full[list] ?? []).indexOf(activeId) !== index
+    const moved = card.list_id !== list || (full[list] ?? []).indexOf(cardId) !== index
 
     if (linkClash(lane, list)) {
       const st = b.data?.statuses.find((x) => x.id === lane)?.name ?? t('filter.noStatus')
@@ -301,7 +318,7 @@ export function Swimlanes({
     try {
       // the field first, then the place: if the field can't change, the card doesn't half-move
       if (change) await change.run()
-      if (moved) await api.post(`/cards/${activeId}/move`, { list_id: list, index, ...pick })
+      if (moved) await api.post(`/cards/${cardId}/move`, { list_id: list, index, ...pick })
     } catch (err) {
       toastError(err)
     } finally {
@@ -473,7 +490,10 @@ export function Swimlanes({
                           onTemplate={(tp) => fromTemplate(tp, lane.key, l.id)}
                           fill={(c, who) => fillLane(c, lane.key, who)}
                           pickFrom={by === 'department' && lane.key !== 'none' ? deptMembers(lane.key) : undefined}
-                          cards={(shown[cellKey(lane.key, l.id)] ?? []).map((id) => cardsById.get(id)).filter((c): c is CardSummary => !!c)}
+                          cards={(shown[cellKey(lane.key, l.id)] ?? []).flatMap((p) => {
+                            const card = cardsById.get(placedCard(p))
+                            return card ? [{ id: p, card }] : []
+                          })}
                           b={b}
                           onOpen={onOpen}
                           dragDisabled={dragDisabled}
@@ -488,7 +508,7 @@ export function Swimlanes({
           })}
         </div>
       </div>
-      <DragOverlay dropAnimation={null}>{active && cardsById.get(active) ? <CardGhost card={cardsById.get(active)!} b={b} /> : null}</DragOverlay>
+      <DragOverlay dropAnimation={null}>{active && cardsById.get(placedCard(active)) ? <CardGhost card={cardsById.get(placedCard(active))!} b={b} /> : null}</DragOverlay>
     </DndContext>
   )
 }
@@ -512,7 +532,8 @@ function Cell({
   id: string
   boardId: string
   listId: string
-  cards: CardSummary[]
+  /** the placements shown here: the drag id of each, and its card */
+  cards: { id: string; card: CardSummary }[]
   b: BoardHelpers
   onOpen: (id: string) => void
   dragDisabled: boolean
@@ -557,7 +578,7 @@ function Cell({
     <div ref={drop.setNodeRef} className={clsx('flex min-h-16 w-[288px] shrink-0 flex-col gap-2 rounded-xl bg-column p-2', drop.isOver && 'ring-2 ring-accent/40')}>
       <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         {cards.map((c) => (
-          <CardTile key={c.id} card={c} b={b} onOpen={onOpen} disabled={dragDisabled} onNew={canAdd ? openAdd : undefined} viewers={viewersByCard.get(c.id)} />
+          <CardTile key={c.id} sortId={c.id} card={c.card} b={b} onOpen={onOpen} disabled={dragDisabled} onNew={canAdd ? openAdd : undefined} viewers={viewersByCard.get(c.card.id)} />
         ))}
       </SortableContext>
       {adding && (

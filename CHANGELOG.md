@@ -16,6 +16,11 @@ need configuration changes or break your data, and the image tag `:1` follows th
   marks them "Tutorial"). Existing tutorial boards are left alone, so nobody loses cards they added; delete them from
   Admin → Boards if you want them gone.
 
+### Fixed
+- **Swimlanes by assignee show a card in every assignee's lane.** A card assigned to two people used to appear only
+  under the first of them. Dragging it out of one person's lane takes that person off the card (the others stay);
+  dragging it to *Unassigned* removes everyone. Lanes by label, priority, status and department are unchanged.
+
 ### Added
 - **Help page** (account menu → Help): a short tour of Kanb in English and Thai, replacing the tutorial board. The
   Boards page links to it.
