@@ -1366,6 +1366,7 @@ function DescriptionEditor({
       value={value}
       readOnly={!canEdit}
       upload={upload}
+      holdExternal={() => latest.current !== saved.current}
       toolbar
       toolbarExtra={<span className={state === 'error' ? 'text-red-600' : undefined}>{indicator}</span>}
       placeholder={t('editor.placeholder')}
