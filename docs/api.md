@@ -237,7 +237,7 @@ is `{done, failed: [{id, error}]}`.
 | POST | `/templates/{id}/copy` | templates.manage on the target | copy to another board: `{board_id}` |
 | GET, POST | `/board-templates` | signed in / may create boards | board templates |
 | PATCH, DELETE | `/board-templates/{id}` | its creator | change, delete |
-| GET, POST | `/boards/{id}/recurrences` | member / cards.create | recurring cards |
+| GET, POST | `/boards/{id}/recurrences` | member / cards.create | recurring cards. Fields: `template_id, list_id, freq, every, weekdays, month_day, at_time, assignee_ids, enabled`, plus `start_days` / `due_days` (days after the day the card is made, 0–365; `null` = none), `start_time` / `due_time` (`"HH:MM"`; `null` = the whole day: a start is the beginning of its day, a due its end), `next_number` (what `{#}` becomes on the next card). `time_zone` (read-only) is the zone of the person who created it; times and the schedule are read in it. A new rule that says nothing about its due date takes the template's `due_in_days` at `at_time`. In the template's title and description, `{dd/mm/yyyy}`-style patterns become the date the card is made and `{#}` / `{###}` a counter; other text in braces is left alone |
 | PATCH, DELETE | `/recurrences/{id}` | cards.create | change, delete |
 
 ### Search, calendar and notifications

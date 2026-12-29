@@ -15,9 +15,13 @@ pub fn parse(name: &str) -> Option<Tz> {
     name.trim().parse().ok()
 }
 
-/// The server's own zone: TZ, else UTC.
+/// The server's own zone: TZ, else the machine's, else UTC.
 pub fn server() -> Tz {
-    std::env::var("TZ").ok().and_then(|t| parse(t.trim_start_matches(':'))).unwrap_or(Tz::UTC)
+    std::env::var("TZ")
+        .ok()
+        .and_then(|t| parse(t.trim_start_matches(':')))
+        .or_else(|| iana_time_zone::get_timezone().ok().and_then(|n| parse(&n)))
+        .unwrap_or(Tz::UTC)
 }
 
 /// A stored zone name, or the server's.

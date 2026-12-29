@@ -6,7 +6,8 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -33,9 +34,26 @@ pub struct Recurrence {
     pub enabled: bool,
     pub next_run_at: Option<DateTime<Utc>>,
     pub last_run_at: Option<DateTime<Utc>>,
+    /// the card starts this many days after the day it is made (None = no start date)
+    pub start_days: Option<i32>,
+    /// the time of day it starts (None = the beginning of that day)
+    pub start_time: Option<NaiveTime>,
+    /// the card is due this many days after the day it is made (None = no due date)
+    pub due_days: Option<i32>,
+    /// the time of day it is due (None = the end of that day)
+    pub due_time: Option<NaiveTime>,
+    /// what `{#}` in the title or description becomes on the next card
+    pub next_number: i32,
+    /// the zone the times above and the schedule are read in: the one of whoever set the rule up (None = the server's)
+    pub time_zone: Option<String>,
 }
 
-const COLS: &str = "id, template_id, list_id, freq, every, weekdays, month_day, at_time, anchor, assignee_ids, enabled, next_run_at, last_run_at";
+const COLS: &str = "id, template_id, list_id, freq, every, weekdays, month_day, at_time, anchor, assignee_ids, enabled, next_run_at, last_run_at, \
+                    start_days, start_time, due_days, due_time, next_number, time_zone";
+
+fn zone(r: &Recurrence) -> Tz {
+    crate::tz::of(r.time_zone.as_deref())
+}
 
 fn days_in_month(y: i32, m: u32) -> u32 {
     let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
@@ -64,15 +82,16 @@ fn matches(r: &Recurrence, d: NaiveDate) -> bool {
     }
 }
 
-/// First firing strictly after `after` (server-local time), within ~3 years.
+/// First firing strictly after `after` (in the rule's time zone), within ~3 years.
 pub fn next_after(r: &Recurrence, after: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    let start = after.with_timezone(&Local).date_naive().max(r.anchor);
+    let tz = zone(r);
+    let start = after.with_timezone(&tz).date_naive().max(r.anchor);
     for i in 0..1200 {
         let d = start + Duration::days(i);
         if !matches(r, d) {
             continue;
         }
-        let local = Local.from_local_datetime(&d.and_time(r.at_time)).earliest()?;
+        let local = tz.from_local_datetime(&d.and_time(r.at_time)).earliest()?;
         let t = local.with_timezone(&Utc);
         if t > after {
             return Some(t);
@@ -93,6 +112,21 @@ pub struct Req {
     at_time: Option<String>,
     assignee_ids: Option<Vec<Uuid>>,
     enabled: Option<bool>,
+    /// days after the day the card is made; null = no start date
+    #[serde(default, deserialize_with = "crate::boards::double_option")]
+    start_days: Option<Option<i32>>,
+    /// "HH:MM"; null = the whole day
+    #[serde(default, deserialize_with = "crate::boards::double_option")]
+    start_time: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::boards::double_option")]
+    due_days: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "crate::boards::double_option")]
+    due_time: Option<Option<String>>,
+    next_number: Option<i32>,
+}
+
+fn clock(t: &str) -> AppResult<NaiveTime> {
+    NaiveTime::parse_from_str(t.trim(), "%H:%M").map_err(|_| AppError::BadRequest("invalid_time"))
 }
 
 async fn manage(state: &AppState, u: &crate::auth::User, board_id: Uuid) -> AppResult<()> {
@@ -118,8 +152,15 @@ pub async fn list(State(state): State<AppState>, CurrentUser(u): CurrentUser, Pa
     Ok(Json(for_board(&state.db, board_id).await?))
 }
 
-/// Validates and fills a rule; returns it with the next run computed.
-async fn build(state: &AppState, board_id: Uuid, mut r: Recurrence, req: Req) -> AppResult<Recurrence> {
+/// Validates and fills a rule; returns it with the next run computed. `new_in` is the time zone of whoever creates it
+/// (None for an existing rule): a new rule that doesn't say when its card starts and is due takes the template's
+/// "due in N days" at the time the card is made, as rules always did.
+async fn build(state: &AppState, board_id: Uuid, mut r: Recurrence, req: Req, new_in: Option<Option<String>>) -> AppResult<Recurrence> {
+    let say_due = req.due_days.is_some() || req.due_time.is_some();
+    let creating = new_in.is_some();
+    if let Some(z) = new_in {
+        r.time_zone = z;
+    }
     if let Some(t) = req.template_id {
         r.template_id = t;
     }
@@ -139,7 +180,41 @@ async fn build(state: &AppState, board_id: Uuid, mut r: Recurrence, req: Req) ->
         r.month_day = m;
     }
     if let Some(t) = req.at_time {
-        r.at_time = NaiveTime::parse_from_str(t.trim(), "%H:%M").map_err(|_| AppError::BadRequest("invalid_time"))?;
+        r.at_time = clock(&t)?;
+    }
+    if let Some(d) = req.start_days {
+        r.start_days = d;
+    }
+    if let Some(t) = req.start_time {
+        r.start_time = t.filter(|t| !t.trim().is_empty()).map(|t| clock(&t)).transpose()?;
+    }
+    if let Some(d) = req.due_days {
+        r.due_days = d;
+    }
+    if let Some(t) = req.due_time {
+        r.due_time = t.filter(|t| !t.trim().is_empty()).map(|t| clock(&t)).transpose()?;
+    }
+    if let Some(n) = req.next_number {
+        if !(1..=1_000_000_000).contains(&n) {
+            return Err(AppError::BadRequest("invalid_number"));
+        }
+        r.next_number = n;
+    }
+    // a time without a day makes no sense, and nothing may be due before it starts
+    if r.start_days.is_none() {
+        r.start_time = None;
+    }
+    if r.due_days.is_none() {
+        r.due_time = None;
+    }
+    if r.start_days.is_some_and(|d| !(0..=365).contains(&d)) || r.due_days.is_some_and(|d| !(0..=365).contains(&d)) {
+        return Err(AppError::BadRequest("invalid_schedule"));
+    }
+    if let (Some(s), Some(d)) = (r.start_days, r.due_days) {
+        let before = d < s || (d == s && matches!((r.start_time, r.due_time), (Some(st), Some(dt)) if dt < st));
+        if before {
+            return Err(AppError::BadRequest("start_after_due"));
+        }
     }
     if let Some(a) = req.assignee_ids {
         r.assignee_ids = a;
@@ -159,8 +234,8 @@ async fn build(state: &AppState, board_id: Uuid, mut r: Recurrence, req: Req) ->
     if r.freq == "monthly" && !r.month_day.is_some_and(|d| (1..=31).contains(&d)) {
         return Err(AppError::BadRequest("invalid_schedule"));
     }
-    let ok: Option<(Uuid,)> = sqlx::query_as(
-        "SELECT t.id FROM card_templates t JOIN lists l ON l.id = $2 AND l.board_id = t.board_id AND l.archived_at IS NULL
+    let ok: Option<(Uuid, Option<i32>)> = sqlx::query_as(
+        "SELECT t.id, t.due_in_days FROM card_templates t JOIN lists l ON l.id = $2 AND l.board_id = t.board_id AND l.archived_at IS NULL
          WHERE t.id = $1 AND t.board_id = $3",
     )
     .bind(r.template_id)
@@ -168,8 +243,12 @@ async fn build(state: &AppState, board_id: Uuid, mut r: Recurrence, req: Req) ->
     .bind(board_id)
     .fetch_optional(&state.db)
     .await?;
-    if ok.is_none() {
+    let Some((_, template_due)) = ok else {
         return Err(AppError::BadRequest("invalid_template"));
+    };
+    if creating && !say_due && r.due_days.is_none() && let Some(d) = template_due.filter(|d| (0..=365).contains(d)) {
+        r.due_days = Some(d);
+        r.due_time = Some(r.at_time);
     }
     let members: Vec<(Uuid,)> = sqlx::query_as("SELECT user_id FROM board_members WHERE board_id = $1 AND user_id = ANY($2)")
         .bind(board_id)
@@ -183,6 +262,12 @@ async fn build(state: &AppState, board_id: Uuid, mut r: Recurrence, req: Req) ->
 
 pub async fn create(State(state): State<AppState>, CurrentUser(u): CurrentUser, Path(board_id): Path<Uuid>, Json(req): Json<Req>) -> AppResult<Json<Recurrence>> {
     manage_rule(&state, &u, board_id, req.list_id).await?;
+    // the rule runs in the time zone of whoever sets it up (the server's when they have none)
+    let my_zone: Option<String> = sqlx::query_scalar::<_, Option<String>>("SELECT time_zone FROM users WHERE id = $1")
+        .bind(u.id)
+        .fetch_one(&state.db)
+        .await?
+        .filter(|z| crate::tz::parse(z).is_some());
     let blank = Recurrence {
         id: Uuid::now_v7(),
         template_id: Uuid::nil(),
@@ -192,16 +277,23 @@ pub async fn create(State(state): State<AppState>, CurrentUser(u): CurrentUser, 
         weekdays: vec![],
         month_day: None,
         at_time: NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
-        anchor: Local::now().date_naive(),
+        anchor: Utc::now().with_timezone(&crate::tz::of(my_zone.as_deref())).date_naive(),
         assignee_ids: vec![],
         enabled: true,
         next_run_at: None,
         last_run_at: None,
+        start_days: None,
+        start_time: None,
+        due_days: None,
+        due_time: None,
+        next_number: 1,
+        time_zone: my_zone.clone(),
     };
-    let r = build(&state, board_id, blank, req).await?;
+    let r = build(&state, board_id, blank, req, Some(my_zone)).await?;
     let saved: Recurrence = sqlx::query_as(sqlf!(
-        "INSERT INTO card_recurrences (id, board_id, template_id, list_id, freq, every, weekdays, month_day, at_time, anchor, assignee_ids, enabled, next_run_at, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING {COLS}"
+        "INSERT INTO card_recurrences (id, board_id, template_id, list_id, freq, every, weekdays, month_day, at_time, anchor, assignee_ids, enabled, next_run_at, created_by,
+                                      start_days, start_time, due_days, due_time, next_number, time_zone)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING {COLS}"
     ))
     .bind(r.id)
     .bind(board_id)
@@ -217,6 +309,12 @@ pub async fn create(State(state): State<AppState>, CurrentUser(u): CurrentUser, 
     .bind(r.enabled)
     .bind(r.next_run_at)
     .bind(u.id)
+    .bind(r.start_days)
+    .bind(r.start_time)
+    .bind(r.due_days)
+    .bind(r.due_time)
+    .bind(r.next_number)
+    .bind(&r.time_zone)
     .fetch_one(&state.db)
     .await?;
     state.hub.notify(board_id, "template", None, u.id);
@@ -232,10 +330,11 @@ async fn load(state: &AppState, id: Uuid) -> AppResult<(Uuid, Recurrence)> {
 pub async fn update(State(state): State<AppState>, CurrentUser(u): CurrentUser, Path(id): Path<Uuid>, Json(req): Json<Req>) -> AppResult<Json<Recurrence>> {
     let (board_id, old) = load(&state, id).await?;
     manage_rule(&state, &u, board_id, req.list_id).await?;
-    let r = build(&state, board_id, old, req).await?;
+    let r = build(&state, board_id, old, req, None).await?;
     let saved: Recurrence = sqlx::query_as(sqlf!(
         "UPDATE card_recurrences SET template_id = $2, list_id = $3, freq = $4, every = $5, weekdays = $6, month_day = $7,
-                at_time = $8, assignee_ids = $9, enabled = $10, next_run_at = $11
+                at_time = $8, assignee_ids = $9, enabled = $10, next_run_at = $11,
+                start_days = $12, start_time = $13, due_days = $14, due_time = $15, next_number = $16
          WHERE id = $1 RETURNING {COLS}"
     ))
     .bind(id)
@@ -249,6 +348,11 @@ pub async fn update(State(state): State<AppState>, CurrentUser(u): CurrentUser, 
     .bind(&r.assignee_ids)
     .bind(r.enabled)
     .bind(r.next_run_at)
+    .bind(r.start_days)
+    .bind(r.start_time)
+    .bind(r.due_days)
+    .bind(r.due_time)
+    .bind(r.next_number)
     .fetch_one(&state.db)
     .await?;
     state.hub.notify(board_id, "template", None, u.id);
@@ -314,13 +418,39 @@ async fn run_due(state: &AppState) -> anyhow::Result<()> {
                 .await?,
         };
         let Some((actor,)) = actor else { continue };
-        let due_at = t.due_in_days.map(|d| {
-            let day = Local::now().date_naive() + Duration::days(d as i64);
-            Local.from_local_datetime(&day.and_time(r.at_time)).earliest().map(|x| x.with_timezone(&Utc)).unwrap_or_else(Utc::now)
-        });
-        match crate::cards::insert_card(state, board_id, r.list_id, actor, &t.title, &t.description, due_at, Some(&t), false, &r.assignee_ids, json!({ "recurring": true })).await {
+        // the schedule's own times, read in its time zone; a missing time is the whole day
+        let tz = zone(&r);
+        let today = Utc::now().with_timezone(&tz).date_naive();
+        let at = |days: Option<i32>, time: Option<NaiveTime>, end_of_day: bool| -> Option<DateTime<Utc>> {
+            let day = today + Duration::days(days? as i64);
+            let wall = match time {
+                Some(t) => day.and_time(t),
+                None if end_of_day => day.and_hms_milli_opt(23, 59, 59, 999)?,
+                None => day.and_hms_opt(0, 0, 0)?,
+            };
+            // a time that doesn't exist (clocks going forward) is read an hour later
+            let local = tz.from_local_datetime(&wall).earliest().or_else(|| tz.from_local_datetime(&(wall + Duration::hours(1))).earliest())?;
+            Some(local.with_timezone(&Utc))
+        };
+        let (start_at, due_at) = (at(r.start_days, r.start_time, false), at(r.due_days, r.due_time, true));
+        let th: bool = sqlx::query_scalar("SELECT locale = 'th' FROM users WHERE id = $1").bind(actor).fetch_one(&state.db).await.unwrap_or(false);
+        // the number moves on in the same transaction as the card, so a card that can't be made doesn't use one up
+        let made: AppResult<(Uuid, Vec<Uuid>)> = async {
+            let mut tx = state.db.begin().await?;
+            let number: i32 = sqlx::query_scalar("UPDATE card_recurrences SET next_number = next_number + 1 WHERE id = $1 RETURNING next_number - 1")
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?;
+            let ctx = crate::patterns::Ctx { date: today, number, th };
+            let (title, description) = (crate::patterns::render(&t.title, &ctx), crate::patterns::render(&t.description, &ctx));
+            let made = crate::cards::insert_card_in(&mut tx, board_id, r.list_id, actor, &title, &description, start_at, due_at, Some(&t), false, &r.assignee_ids, json!({ "recurring": true })).await?;
+            sqlx::query("UPDATE card_recurrences SET last_card_id = $2 WHERE id = $1").bind(id).bind(made.0).execute(&mut *tx).await?;
+            tx.commit().await?;
+            Ok(made)
+        }
+        .await;
+        match made {
             Ok((card_id, assigned)) => {
-                sqlx::query("UPDATE card_recurrences SET last_card_id = $2 WHERE id = $1").bind(id).bind(card_id).execute(&state.db).await?;
                 state.hub.notify(board_id, "card", Some(card_id), actor);
                 let others: Vec<Uuid> = assigned.into_iter().filter(|a| *a != actor).collect();
                 crate::notify::send(state, &others, "assigned", board_id, Some(card_id), Some(actor), json!({})).await;
@@ -352,6 +482,12 @@ mod tests {
             enabled: true,
             next_run_at: None,
             last_run_at: None,
+            start_days: None,
+            start_time: None,
+            due_days: None,
+            due_time: None,
+            next_number: 1,
+            time_zone: None,
         }
     }
     fn d(y: i32, m: u32, day: u32) -> NaiveDate {
@@ -372,10 +508,23 @@ mod tests {
         // quarterly on the 1st
         let r = rule("monthly", 3, vec![], Some(1), (2026, 1, 15));
         assert!(matches(&r, d(2026, 4, 1)) && !matches(&r, d(2026, 2, 1)) && matches(&r, d(2026, 7, 1)));
-        // next_after is strictly later and lands on 09:00 local
+        // next_after is strictly later and lands on 09:00 in the rule's zone (the server's when it has none)
         let r = rule("daily", 1, vec![], None, (2026, 1, 1));
-        let now = Local.with_ymd_and_hms(2026, 3, 10, 9, 0, 0).unwrap().with_timezone(&Utc);
-        let n = next_after(&r, now).unwrap().with_timezone(&Local);
+        let tz = crate::tz::server();
+        let now = tz.with_ymd_and_hms(2026, 3, 10, 9, 0, 0).unwrap().with_timezone(&Utc);
+        let n = next_after(&r, now).unwrap().with_timezone(&tz);
         assert_eq!((n.day(), n.hour()), (11, 9));
+    }
+
+    #[test]
+    fn runs_in_the_rules_own_zone() {
+        // 09:00 in Bangkok (UTC+7) is 02:00 UTC; after 01:00 UTC on 10 March the next firing is that morning
+        let mut r = rule("daily", 1, vec![], None, (2026, 1, 1));
+        r.time_zone = Some("Asia/Bangkok".into());
+        let after = Utc.with_ymd_and_hms(2026, 3, 10, 1, 0, 0).unwrap();
+        assert_eq!(next_after(&r, after).unwrap(), Utc.with_ymd_and_hms(2026, 3, 10, 2, 0, 0).unwrap());
+        // in New York (UTC-5 in winter, -4 from 8 March 2026) 09:00 is 13:00 UTC
+        r.time_zone = Some("America/New_York".into());
+        assert_eq!(next_after(&r, after).unwrap(), Utc.with_ymd_and_hms(2026, 3, 10, 13, 0, 0).unwrap());
     }
 }

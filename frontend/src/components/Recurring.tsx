@@ -5,6 +5,7 @@ import { Pencil, Plus, Repeat, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../lib/api'
+import { useMe } from '../lib/auth'
 import type { BoardHelpers } from '../lib/board'
 import { fmtDate } from '../lib/prefs'
 import { avatarUrl, label } from '../lib/user'
@@ -27,6 +28,22 @@ export interface Recurrence {
   enabled: boolean
   next_run_at: string | null
   last_run_at: string | null
+  /** days after the day the card is made (null = no start date) */
+  start_days: number | null
+  /** "HH:MM:SS" (null = the whole day) */
+  start_time: string | null
+  due_days: number | null
+  due_time: string | null
+  next_number: number
+  /** the zone the schedule is read in (null = the server's) */
+  time_zone: string | null
+}
+
+/** "starts the day it is made at 09:00", "due 2 days after, all day" */
+function describeDate(kind: 'starts' | 'dueIn', days: number | null, time: string | null, t: TFunction) {
+  if (days === null) return ''
+  const when = days === 0 ? t('recurring.sameDay') : t('recurring.afterDays', { count: days })
+  return `${t(`recurring.${kind}`)} ${when}, ${time ? time.slice(0, 5) : t('recurring.allDay')}`
 }
 
 function weekdayNames(locale: string, style: 'short' | 'long') {
@@ -79,6 +96,9 @@ export function RecurringCards({ b, boardId }: { b: BoardHelpers; boardId: strin
                     {tpl?.name ?? '—'} <span className="font-normal text-muted">→ {list?.name ?? '—'}</span>
                   </div>
                   <div className="text-xs text-muted">{describeRule(r, t, locale)}</div>
+                  {(r.start_days !== null || r.due_days !== null) && (
+                    <div className="text-xs text-muted">{[describeDate('starts', r.start_days, r.start_time, t), describeDate('dueIn', r.due_days, r.due_time, t)].filter(Boolean).join(' · ')}</div>
+                  )}
                   <div className="text-[11px] text-muted">
                     {r.enabled && r.next_run_at ? t('recurring.next', { when: fmtDate(r.next_run_at, true) }) : t('recurring.paused')}
                     {r.last_run_at && ` · ${t('recurring.last', { when: fmtDate(r.last_run_at, true) })}`}
@@ -121,6 +141,7 @@ export function RecurringCards({ b, boardId }: { b: BoardHelpers; boardId: strin
 
 function RuleDialog({ b, boardId, rule, onClose }: { b: BoardHelpers; boardId: string; rule: Recurrence | null; onClose: () => void }) {
   const { t, i18n } = useTranslation()
+  const me = useMe().data
   const data = b.data!
   const locale = i18n.language === 'th' ? 'th-TH' : 'en-GB'
   const [f, setF] = useState(() => ({
@@ -132,10 +153,26 @@ function RuleDialog({ b, boardId, rule, onClose }: { b: BoardHelpers; boardId: s
     month_day: rule?.month_day ?? new Date().getDate(),
     at_time: (rule?.at_time ?? '09:00').slice(0, 5),
     assignee_ids: rule?.assignee_ids ?? [],
+    // a new schedule starts from the template's "due after (days)"; the server fills that in when nothing is said
+    start_on: rule ? rule.start_days !== null : false,
+    start_days: rule?.start_days ?? 0,
+    start_time: (rule?.start_time ?? '').slice(0, 5),
+    due_on: rule ? rule.due_days !== null : (data.templates[0]?.due_in_days ?? null) !== null,
+    due_days: rule?.due_days ?? data.templates[0]?.due_in_days ?? 0,
+    due_time: rule ? (rule.due_time ?? '').slice(0, 5) : (data.templates[0]?.due_in_days ?? null) !== null ? '09:00' : '',
+    next_number: rule?.next_number ?? 1,
   }))
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...f, month_day: f.freq === 'monthly' ? f.month_day : null }
+      const { start_on, start_days, start_time, due_on, due_days, due_time, ...rest } = f
+      const body = {
+        ...rest,
+        month_day: f.freq === 'monthly' ? f.month_day : null,
+        start_days: start_on ? start_days : null,
+        start_time: start_on && start_time ? start_time : null,
+        due_days: due_on ? due_days : null,
+        due_time: due_on && due_time ? due_time : null,
+      }
       return rule ? api.patch(`/recurrences/${rule.id}`, body) : api.post(`/boards/${boardId}/recurrences`, body)
     },
     onSuccess: () => (toastSuccess(t('common.saved')), onClose()),
@@ -239,6 +276,40 @@ function RuleDialog({ b, boardId, rule, onClose }: { b: BoardHelpers; boardId: s
             })}
           </div>
         </div>
+        {(['start', 'due'] as const).map((k) => {
+          const on = f[`${k}_on`]
+          return (
+            <div key={k} className="space-y-1.5">
+              <label className="flex items-center gap-2 text-xs font-medium text-muted">
+                <input type="checkbox" checked={on} onChange={(e) => setF({ ...f, [`${k}_on`]: e.target.checked })} />
+                {t(k === 'start' ? 'recurring.startDate' : 'recurring.dueDate')}
+              </label>
+              {on && (
+                <div className="flex flex-wrap items-center gap-2 pl-6">
+                  <Input
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={f[`${k}_days`]}
+                    onChange={(e) => setF({ ...f, [`${k}_days`]: Math.max(0, Math.min(365, Number(e.target.value) || 0)) })}
+                    className="w-20"
+                    aria-label={t(k === 'start' ? 'recurring.startDate' : 'recurring.dueDate')}
+                  />
+                  <span className="text-sm text-muted">{f[`${k}_days`] === 0 ? t('recurring.sameDay') : t('recurring.daysAfter')}</span>
+                  <div className="w-24">
+                    <TimeInput value={f[`${k}_time`]} onChange={(v) => setF({ ...f, [`${k}_time`]: v })} placeholder={t('date.allDay')} />
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })}
+        <p className="text-[11px] text-muted">
+          {t('recurring.datesNote')} {t('recurring.zoneNote', { zone: rule?.time_zone ?? me?.time_zone ?? t('recurring.zoneServer') })}
+        </p>
+        <Field label={t('recurring.nextNumber')} hint={t('recurring.nextNumberHint')}>
+          <Input type="number" min={1} value={f.next_number} onChange={(e) => setF({ ...f, next_number: Math.max(1, Number(e.target.value) || 1) })} className="w-28" />
+        </Field>
         <p className="rounded-md bg-black/[0.03] px-3 py-2 text-xs text-muted dark:bg-white/5">{describeRule({ ...f, at_time: f.at_time }, t, locale)}</p>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>

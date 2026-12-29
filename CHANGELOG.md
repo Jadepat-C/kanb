@@ -42,6 +42,14 @@ need configuration changes or break your data, and the image tag `:1` follows th
   pills like the other filters.
 
 ### Added
+- **Recurring cards: start and due dates, and patterns.** Each schedule now sets when its cards start and are due: a
+  number of days after the day the card is made (0 = the same day) and a time, or no time for the whole day. A new
+  schedule begins with the template's "due after (days)", and schedules you already had keep their due date exactly as
+  it was. Titles and descriptions of the template can use patterns: `{dd/mm/yyyy}` becomes the date the card is made
+  (also `d`, `m`, `mmm`, `mmmm`, `yy`, `yyyy`, `ddd`, `dddd`, and `bbbb` for the Buddhist-era year, in the language of
+  whoever set the schedule up), `{#}` a number that counts up with every card (`{###}` pads it: 001, 002 …; you can
+  set the next number). Anything else in braces stays as written. A schedule runs in the time zone of the person who
+  set it up.
 - **All-boards calendar filters.** Pick several boards at once (a board picker with search), *Only boards I'm on* (for
   super admins, who otherwise see every board), people with the same *Assigned or owner / Assigned / Owner* choice as
   on a board, labels (by name, with *Or / And*), status and priority. New card goes straight to the board when exactly
