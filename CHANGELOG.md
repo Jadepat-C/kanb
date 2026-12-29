@@ -22,6 +22,8 @@ need configuration changes or break your data, and the image tag `:1` follows th
   dragging it to *Unassigned* removes everyone. Lanes by label, priority, status and department are unchanged.
 
 ### Changed
+- **The Boards page remembers its filters.** The name filter, the owner filter and the Active / Archived tab stay as
+  you left them when you open a board and come back, for as long as the tab stays open (per person).
 - **Board filters.** *Whose cards* now lets you pick what the people are: *Assigned or owner*, *Assigned* or *Owner*.
   With two or more labels chosen, an *Or / And* switch next to *Labels* picks cards with any of them or with all of
   them. Priority is now a multi-select of ★, ★★, ★★★ and *No stars* instead of "★ and up". The Lanes menu is a set of
