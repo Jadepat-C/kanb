@@ -161,20 +161,19 @@ async fn after_confirmed(
     }
 }
 
-/// Waiting account → normal account (with its "Getting started" board).
+/// Waiting account → normal account.
 async fn activate(state: &AppState, user_id: Uuid, by: Option<Uuid>) -> AppResult<bool> {
     let set = settings(state).await;
-    let row: Option<(String,)> = sqlx::query_as(
+    let row: Option<(Uuid,)> = sqlx::query_as(
         "UPDATE users SET signup = NULL, is_active = true, can_create_boards = $2, updated_at = now()
-         WHERE id = $1 AND signup IS NOT NULL AND deleted_at IS NULL RETURNING locale",
+         WHERE id = $1 AND signup IS NOT NULL AND deleted_at IS NULL RETURNING id",
     )
     .bind(user_id)
     .bind(set.can_create_boards)
     .fetch_optional(&state.db)
     .await?;
-    let Some((locale,)) = row else { return Ok(false) };
-    if let Err(e) = crate::tutorial::create(&state.db, user_id, &locale).await {
-        tracing::warn!(error = %e, "could not create tutorial board");
+    if row.is_none() {
+        return Ok(false);
     }
     if by.is_some() {
         crate::audit::log(state, by, "signup_approved", Some(user_id), None, json!({})).await;

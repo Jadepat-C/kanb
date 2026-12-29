@@ -32,7 +32,7 @@ pub struct CreateUser {
     is_super_admin: bool,
     #[serde(default = "yes")]
     can_create_boards: bool,
-    /// UI language for the new user (and of their tutorial board)
+    /// UI language for the new user
     locale: Option<String>,
     /// email them a "set your password" link (needs an email address and email set up)
     #[serde(default)]
@@ -95,10 +95,6 @@ pub async fn insert_user(
     .await?;
     if signup.is_some() {
         return Ok(user);
-    }
-    // every new account starts with its own "Getting started" board (best effort: never block account creation)
-    if let Err(e) = crate::tutorial::create(db, user.id, locale).await {
-        tracing::warn!(error = %e, user = %user.username, "could not create tutorial board");
     }
     Ok(user)
 }
@@ -332,7 +328,7 @@ pub async fn profile_card(State(state): State<AppState>, CurrentUser(me): Curren
         "SELECT b.id, b.name, b.color FROM boards b
          JOIN board_members them ON them.board_id = b.id AND them.user_id = $1
          JOIN board_members me ON me.board_id = b.id AND me.user_id = $2
-         WHERE b.archived_at IS NULL AND NOT b.is_tutorial
+         WHERE b.archived_at IS NULL
          ORDER BY b.updated_at DESC",
     )
     .bind(id)

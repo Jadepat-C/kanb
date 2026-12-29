@@ -115,8 +115,8 @@ pub async fn list_boards(
          FROM boards b
          LEFT JOIN board_prefs p ON p.board_id = b.id AND p.user_id = $1
          WHERE (b.archived_at IS NOT NULL) = $4
-           -- super admins see every board except other people's personal tutorial boards
-           AND (($2 AND NOT b.is_tutorial) OR EXISTS (SELECT 1 FROM board_members m WHERE m.board_id = b.id AND m.user_id = $1))
+           -- super admins see every board
+           AND ($2 OR EXISTS (SELECT 1 FROM board_members m WHERE m.board_id = b.id AND m.user_id = $1))
            AND ($3::text IS NULL OR strpos(lower(b.name || ' ' || b.description), $3) > 0)
          ORDER BY CASE WHEN $4 THEN NULL ELSE p.position END NULLS FIRST, COALESCE(b.archived_at, b.updated_at) DESC",
     )

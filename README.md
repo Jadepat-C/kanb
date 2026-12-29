@@ -48,8 +48,8 @@ cd kanb/deploy
 docker compose up -d
 ```
 
-Open <http://localhost:8080>, enter the setup code, and create your admin account. It starts with a
-"👋 Getting started" board that walks through the main features.
+Open <http://localhost:8080>, enter the setup code, and create your admin account. The **Help** page in the
+account menu walks through the main features.
 
 The first `docker compose up` downloads the ready-made image (x86-64 and ARM64, e.g. a Raspberry Pi). If it can't,
 it builds the app from this checkout instead, which takes a few minutes.

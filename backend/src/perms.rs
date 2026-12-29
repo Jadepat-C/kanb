@@ -214,8 +214,7 @@ async fn access(db: &PgPool, user: &User, board_id: Uuid, include_archived: bool
                 EXISTS (SELECT 1 FROM users me
                         JOIN department_roles dr ON dr.id = me.department_role_id AND dr.department_id = me.department_id
                         JOIN users cu ON cu.id = b.created_by AND cu.department_id = me.department_id
-                        WHERE me.id = $2 AND (dr.is_admin OR 'dept.boards' = ANY(dr.permissions))
-                          AND NOT b.is_tutorial)
+                        WHERE me.id = $2 AND (dr.is_admin OR 'dept.boards' = ANY(dr.permissions)))
          FROM boards b
          LEFT JOIN board_members m ON m.board_id = b.id AND m.user_id = $2
          LEFT JOIN board_roles r ON r.id = m.role_id

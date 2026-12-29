@@ -47,7 +47,6 @@ mod throttle;
 mod timelog;
 mod tokens;
 mod twofa;
-mod tutorial;
 
 use std::{net::SocketAddr, sync::Arc};
 
@@ -122,7 +121,7 @@ enum Cmd {
         username: String,
         #[arg(long, default_value = "")]
         display_name: String,
-        /// UI language (en or th), also used for the tutorial board
+        /// UI language (en or th)
         #[arg(long, default_value = "en")]
         locale: String,
     },
@@ -371,7 +370,6 @@ async fn serve(db: PgPool, config: Config) -> anyhow::Result<()> {
         .route("/me/2fa/enable", post(twofa::enable))
         .route("/me/2fa/disable", post(twofa::disable))
         .route("/me/2fa/recovery", post(twofa::regenerate_codes))
-        .route("/me/tutorial", post(tutorial::create_for_me))
         .route("/me/avatar", post(avatars::upload).delete(avatars::remove).layer(DefaultBodyLimit::max(11 * 1024 * 1024)))
         .route("/avatars/{id}", get(avatars::serve))
         .route("/users", get(admin::directory))

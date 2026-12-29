@@ -19,7 +19,7 @@ const en = {
     signIn: 'Sign in', signOut: 'Sign out', username: 'Username', usernameOrEmail: 'Username or email', forgot: 'Forgot password?', forgotTitle: 'Forgot password', forgotHint: 'Enter your username or email. If the account has an email address, we’ll send a link to choose a new password.', sendLink: 'Send link', forgotSent: 'If that account has an email address, a link is on its way. It is valid for 1 hour.', backToSignIn: 'Back to sign in', confirmPassword: 'Repeat new password', passwordsDiffer: 'The passwords don’t match.', savePassword: 'Save password', chooseNewPassword: 'Choose a new password', forcedHint: 'Hi {{name}}, your password was set by an administrator. Please choose your own to continue.', welcomeSetPassword: 'Welcome! Set your password', forAccount: 'Account: {{username}}', linkInvalidTitle: 'Link expired', linkInvalid: 'This link has expired or was already used.', requestNewLink: 'Request a new link', passwordSet: 'Password saved. You can sign in now.', password: 'Password',
     welcome: 'Sign in to your workspace', noSignup: 'Accounts are created by an administrator.',
   },
-  nav: { boards: 'Boards', calendar: 'Calendar', templates: 'Templates', department: 'Department', admin: 'Admin', profile: 'Profile', language: 'Language', theme: 'Theme' },
+  nav: { boards: 'Boards', calendar: 'Calendar', templates: 'Templates', department: 'Department', admin: 'Admin', profile: 'Profile', help: 'Help', language: 'Language', theme: 'Theme' },
   theme: { light: 'Light', dark: 'Dark', system: 'System' },
   search: {
     placeholder: 'Search boards and cards…', hint: 'Search everything', noResults: 'No results', boards: 'Boards', cards: 'Cards',
@@ -42,7 +42,7 @@ const en = {
   },
   boards: {
     title: 'Boards', new: 'New board', empty: 'No boards yet.', cards_one: '{{count}} card', cards_other: '{{count}} cards',
-    members_one: '{{count}} member', members_other: '{{count}} members', notMember: 'Not a member (super admin view)', tab_active: 'Active', tab_archived: 'Archived', addTutorial: 'Add tutorial board', dragHint: 'Drag boards to arrange them (only your own view changes).', dragDisabled: 'Clear the filters to rearrange boards.', showArchived: 'Show archived boards', showActive: 'Show active boards', openNewTab: 'Open in new tab', leaveMsg: 'Leave “{{name}}”? You will lose access unless someone adds you again.',
+    members_one: '{{count}} member', members_other: '{{count}} members', notMember: 'Not a member (super admin view)', tab_active: 'Active', tab_archived: 'Archived', readHelp: 'Read the help', dragHint: 'Drag boards to arrange them (only your own view changes).', dragDisabled: 'Clear the filters to rearrange boards.', showArchived: 'Show archived boards', showActive: 'Show active boards', openNewTab: 'Open in new tab', leaveMsg: 'Leave “{{name}}”? You will lose access unless someone adds you again.',
     namePlaceholder: 'Board name', defaultLists: 'To Do, In Progress, Done', listsLabel: 'Columns (comma separated)',
   },
   board: {
@@ -321,7 +321,7 @@ const en = {
     templatesWin: 'A card template with its own assignees uses those instead, and so does a card added in an assignee lane.',
   },
   adminBoards: {
-    title: 'Boards', showTutorials: 'Show tutorial boards', search: 'Filter boards…', orphansOnly: 'Only boards without an active owner', orphans_one: '{{count}} board has no active owner', orphans_other: '{{count}} boards have no active owner',
+    title: 'Boards', search: 'Filter boards…', orphansOnly: 'Only boards without an active owner', orphans_one: '{{count}} board has no active owner', orphans_other: '{{count}} boards have no active owner',
     board: 'Board', owners: 'Owners', members: 'Members', cards: 'Cards', files: 'Files', lastActivity: 'Last activity', archived: 'Archived', tutorial: 'Tutorial',
     noActiveOwner: 'No active owner', addOwner: 'Add owner', addOwnerTo: 'Add an owner to {{board}}', person: 'Person', makeOwner: 'Make owner',
     addOwnerHint: 'They get the Owner role on this board (if they’re already a member, their role changes). Current owners stay.',
@@ -808,7 +808,7 @@ const th: Dict = {
     signIn: 'เข้าสู่ระบบ', signOut: 'ออกจากระบบ', username: 'ชื่อผู้ใช้', usernameOrEmail: 'ชื่อผู้ใช้หรืออีเมล', forgot: 'ลืมรหัสผ่าน?', forgotTitle: 'ลืมรหัสผ่าน', forgotHint: 'กรอกชื่อผู้ใช้หรืออีเมล หากบัญชีมีอีเมล เราจะส่งลิงก์สำหรับตั้งรหัสผ่านใหม่ให้', sendLink: 'ส่งลิงก์', forgotSent: 'หากบัญชีนั้นมีอีเมล ระบบได้ส่งลิงก์ไปแล้ว ลิงก์ใช้ได้ 1 ชั่วโมง', backToSignIn: 'กลับไปหน้าเข้าสู่ระบบ', confirmPassword: 'ยืนยันรหัสผ่านใหม่', passwordsDiffer: 'รหัสผ่านไม่ตรงกัน', savePassword: 'บันทึกรหัสผ่าน', chooseNewPassword: 'ตั้งรหัสผ่านใหม่', forcedHint: 'สวัสดีคุณ {{name}} รหัสผ่านนี้ตั้งโดยผู้ดูแลระบบ กรุณาตั้งรหัสผ่านของคุณเองเพื่อใช้งานต่อ', welcomeSetPassword: 'ยินดีต้อนรับ! ตั้งรหัสผ่านของคุณ', forAccount: 'บัญชี: {{username}}', linkInvalidTitle: 'ลิงก์หมดอายุ', linkInvalid: 'ลิงก์นี้หมดอายุหรือถูกใช้ไปแล้ว', requestNewLink: 'ขอลิงก์ใหม่', passwordSet: 'บันทึกรหัสผ่านแล้ว เข้าสู่ระบบได้เลย', password: 'รหัสผ่าน',
     welcome: 'เข้าสู่ระบบพื้นที่ทำงานของคุณ', noSignup: 'บัญชีผู้ใช้สร้างโดยผู้ดูแลระบบเท่านั้น',
   },
-  nav: { boards: 'บอร์ด', calendar: 'ปฏิทิน', templates: 'เทมเพลต', department: 'แผนก', admin: 'ผู้ดูแลระบบ', profile: 'โปรไฟล์', language: 'ภาษา', theme: 'ธีม' },
+  nav: { boards: 'บอร์ด', calendar: 'ปฏิทิน', templates: 'เทมเพลต', department: 'แผนก', admin: 'ผู้ดูแลระบบ', profile: 'โปรไฟล์', help: 'ความช่วยเหลือ', language: 'ภาษา', theme: 'ธีม' },
   theme: { light: 'สว่าง', dark: 'มืด', system: 'ตามระบบ' },
   search: {
     placeholder: 'ค้นหาบอร์ดและการ์ด…', hint: 'ค้นหาทั้งหมด', noResults: 'ไม่พบผลลัพธ์', boards: 'บอร์ด', cards: 'การ์ด',
@@ -831,7 +831,7 @@ const th: Dict = {
   },
   boards: {
     title: 'บอร์ด', new: 'สร้างบอร์ด', empty: 'ยังไม่มีบอร์ด', cards_one: '{{count}} การ์ด', cards_other: '{{count}} การ์ด',
-    members_one: 'สมาชิก {{count}} คน', members_other: 'สมาชิก {{count}} คน', notMember: 'ไม่ได้เป็นสมาชิก (มุมมองผู้ดูแลสูงสุด)', tab_active: 'ใช้งาน', tab_archived: 'ที่เก็บ', addTutorial: 'เพิ่มบอร์ดแนะนำการใช้งาน', dragHint: 'ลากบอร์ดเพื่อจัดลำดับ (เปลี่ยนเฉพาะมุมมองของคุณ)', dragDisabled: 'ล้างตัวกรองก่อนจัดลำดับบอร์ด', showArchived: 'แสดงบอร์ดที่เก็บไว้', showActive: 'แสดงบอร์ดที่ใช้งาน', openNewTab: 'เปิดในแท็บใหม่', leaveMsg: 'ออกจาก “{{name}}” หรือไม่? คุณจะเข้าไม่ได้จนกว่าจะมีคนเพิ่มคุณอีกครั้ง',
+    members_one: 'สมาชิก {{count}} คน', members_other: 'สมาชิก {{count}} คน', notMember: 'ไม่ได้เป็นสมาชิก (มุมมองผู้ดูแลสูงสุด)', tab_active: 'ใช้งาน', tab_archived: 'ที่เก็บ', readHelp: 'อ่านความช่วยเหลือ', dragHint: 'ลากบอร์ดเพื่อจัดลำดับ (เปลี่ยนเฉพาะมุมมองของคุณ)', dragDisabled: 'ล้างตัวกรองก่อนจัดลำดับบอร์ด', showArchived: 'แสดงบอร์ดที่เก็บไว้', showActive: 'แสดงบอร์ดที่ใช้งาน', openNewTab: 'เปิดในแท็บใหม่', leaveMsg: 'ออกจาก “{{name}}” หรือไม่? คุณจะเข้าไม่ได้จนกว่าจะมีคนเพิ่มคุณอีกครั้ง',
     namePlaceholder: 'ชื่อบอร์ด', defaultLists: 'สิ่งที่ต้องทำ, กำลังทำ, เสร็จแล้ว', listsLabel: 'คอลัมน์ (คั่นด้วยจุลภาค)',
   },
   board: {
@@ -1109,7 +1109,7 @@ const th: Dict = {
     templatesWin: 'เทมเพลตการ์ดที่กำหนดผู้รับผิดชอบไว้เองจะใช้ของเทมเพลตแทน รวมถึงการ์ดที่เพิ่มในแถวตามผู้รับผิดชอบ',
   },
   adminBoards: {
-    title: 'บอร์ด', showTutorials: 'แสดงบอร์ดบทแนะนำ', search: 'กรองบอร์ด…', orphansOnly: 'เฉพาะบอร์ดที่ไม่มีเจ้าของที่ใช้งานอยู่', orphans_one: '{{count}} บอร์ดไม่มีเจ้าของที่ใช้งานอยู่', orphans_other: '{{count}} บอร์ดไม่มีเจ้าของที่ใช้งานอยู่',
+    title: 'บอร์ด', search: 'กรองบอร์ด…', orphansOnly: 'เฉพาะบอร์ดที่ไม่มีเจ้าของที่ใช้งานอยู่', orphans_one: '{{count}} บอร์ดไม่มีเจ้าของที่ใช้งานอยู่', orphans_other: '{{count}} บอร์ดไม่มีเจ้าของที่ใช้งานอยู่',
     board: 'บอร์ด', owners: 'เจ้าของ', members: 'สมาชิก', cards: 'การ์ด', files: 'ไฟล์', lastActivity: 'กิจกรรมล่าสุด', archived: 'เก็บแล้ว', tutorial: 'บทแนะนำ',
     noActiveOwner: 'ไม่มีเจ้าของที่ใช้งานอยู่', addOwner: 'เพิ่มเจ้าของ', addOwnerTo: 'เพิ่มเจ้าของให้ {{board}}', person: 'บุคคล', makeOwner: 'ตั้งเป็นเจ้าของ',
     addOwnerHint: 'จะได้บทบาทเจ้าของในบอร์ดนี้ (ถ้าเป็นสมาชิกอยู่แล้ว บทบาทจะเปลี่ยน) เจ้าของเดิมยังอยู่',

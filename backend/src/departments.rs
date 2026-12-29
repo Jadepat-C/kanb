@@ -527,7 +527,7 @@ pub async fn remove_member(State(state): State<AppState>, CurrentUser(u): Curren
     Ok(Json(json!({ "ok": true })))
 }
 
-/// GET /departments/{id}/boards ("dept.boards"): boards made by people in the department (personal tutorial boards aside).
+/// GET /departments/{id}/boards ("dept.boards"): boards made by people in the department.
 pub async fn boards(State(state): State<AppState>, CurrentUser(u): CurrentUser, Path(id): Path<Uuid>) -> AppResult<Json<Value>> {
     dept_access(&state.db, &u, id).await?.require("dept.boards")?;
     let rows: Vec<(Uuid, String, String, Option<chrono::DateTime<chrono::Utc>>, chrono::DateTime<chrono::Utc>, String, i64, i64, bool)> = sqlx::query_as(
@@ -536,7 +536,7 @@ pub async fn boards(State(state): State<AppState>, CurrentUser(u): CurrentUser, 
                 (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.archived_at IS NULL),
                 EXISTS (SELECT 1 FROM board_members m WHERE m.board_id = b.id AND m.user_id = $2)
          FROM boards b JOIN users cu ON cu.id = b.created_by
-         WHERE cu.department_id = $1 AND NOT b.is_tutorial
+         WHERE cu.department_id = $1
          ORDER BY b.archived_at IS NOT NULL, lower(b.name)",
     )
     .bind(id)

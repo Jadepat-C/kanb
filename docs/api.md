@@ -282,7 +282,6 @@ is `{done, failed: [{id, error}]}`.
 | GET | `/push` | signed in | browser notifications: the server's public key |
 | POST, DELETE | `/me/push` | signed in | subscribe / unsubscribe this browser |
 | POST | `/me/push/test` | signed in | send a test notification |
-| POST | `/me/tutorial` | signed in | add the "Getting started" board |
 | GET, POST | `/me/tokens` | session only | your API tokens; create one: `{name, scope: "read"|"write", expires_days?}` |
 | DELETE | `/me/tokens/{id}` | session only | revoke |
 | POST | `/me/password` | session only | `{current_password, new_password}` |

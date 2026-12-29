@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Building2, CalendarDays, Check, LayoutGrid, LayoutTemplate, Languages, LogOut, Monitor, Moon, ShieldCheck, Sun, UserCog } from 'lucide-react'
+import { Building2, CalendarDays, Check, CircleHelp, LayoutGrid, LayoutTemplate, Languages, LogOut, Monitor, Moon, ShieldCheck, Sun, UserCog } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useNavigate } from 'react-router'
@@ -60,6 +60,10 @@ export function Layout() {
               <MenuItem onSelect={() => nav('/profile')}>
                 <UserCog size={14} />
                 {t('nav.profile')}
+              </MenuItem>
+              <MenuItem onSelect={() => nav('/help')}>
+                <CircleHelp size={14} />
+                {t('nav.help')}
               </MenuItem>
               {me.is_super_admin && (
                 <MenuItem onSelect={() => nav('/admin')}>
