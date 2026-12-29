@@ -271,11 +271,13 @@ export const LiveEditor = forwardRef<
   // the table grid: editing the table at [from, to) (whose Markdown was `source`), or a new table (no range)
   const [grid, setGrid] = useState<{ from?: number; to?: number; source?: string; model: TableModel } | null>(null)
   const [gridError, setGridError] = useState<string | null>(null)
-  const closeGrid = () => {
+  // `focusEditor`: only when the editor is where you carry on typing ("Edit as Markdown", insert at the cursor); after a plain
+  // save or cancel the editor must not take focus, or a table at the cursor's position would show its source again
+  const closeGrid = (focusEditor = false) => {
     setGrid(null)
     setGridError(null)
     // after the dialog has given focus back to where it was
-    setTimeout(() => viewRef.current?.focus(), 60)
+    if (focusEditor) setTimeout(() => viewRef.current?.focus(), 60)
   }
   const newTable = (): TableModel => ({
     header: [1, 2, 3].map((n) => `${t('editor.column')} ${n}`),
@@ -287,7 +289,7 @@ export const LiveEditor = forwardRef<
     if (!view || !grid) return
     if (grid.from === undefined || grid.to === undefined || grid.source === undefined) {
       placeTable(view, model, view.state.selection.main.from, view.state.selection.main.to)
-      return closeGrid()
+      return closeGrid(true)
     }
     // the text may have changed while the grid was open (someone else's edit, or yours): find the table again, never overwrite other text
     let { from, to } = grid
@@ -504,20 +506,20 @@ export const LiveEditor = forwardRef<
           initial={grid.model}
           error={gridError}
           onSave={saveGrid}
-          onClose={closeGrid}
+          onClose={() => closeGrid()}
           onMarkdown={
             grid.source === undefined
               ? undefined
               : () => {
                   const view = viewRef.current
                   if (view && grid.from !== undefined) view.dispatch({ selection: { anchor: grid.from } })
-                  closeGrid()
+                  closeGrid(true)
                 }
           }
           onInsertAtCursor={(m) => {
             const view = viewRef.current
             if (view) placeTable(view, m, view.state.selection.main.from, view.state.selection.main.to)
-            closeGrid()
+            closeGrid(true)
           }}
         />
       )}

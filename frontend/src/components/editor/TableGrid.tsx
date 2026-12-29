@@ -1,6 +1,7 @@
 import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowRightToLine, Minus, Plus, Trash2 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ConfirmDialog } from '../ConfirmDialog'
 import { Button, Dialog } from '../ui'
 import { type Align, MAX_COLS, MAX_ROWS, type TableModel } from './tableModel'
 
@@ -38,6 +39,19 @@ export function TableGrid({
   const cells = useRef(new Map<string, HTMLTextAreaElement>())
   const cols = header.length
   const model = (): TableModel => ({ header, align, rows })
+  // closing (Esc, a click outside, Cancel) with unsaved changes asks first
+  const start = useRef(JSON.stringify({ header, align, rows }))
+  const dirty = JSON.stringify({ header, align, rows }) !== start.current
+  const [asking, setAsking] = useState(false)
+  const close = () => (dirty ? setAsking(true) : onClose())
+  // typing starts in the first cell (the dialog would otherwise focus its close button)
+  useEffect(() => {
+    const id = setTimeout(() => {
+      // unless a cell already has it (someone clicked into one straight away)
+      if (![...cells.current.values()].includes(document.activeElement as HTMLTextAreaElement)) cells.current.get('0:0')?.focus()
+    }, 80)
+    return () => clearTimeout(id)
+  }, [])
 
   // at once when the cell exists (moving between cells), after the render when it is new
   const focus = (r: number, c: number) => {
@@ -100,7 +114,8 @@ export function TableGrid({
   const alignName = (a: Align) => t(`editor.align.${a || 'none'}`)
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={title} wide>
+    <>
+    <Dialog open onOpenChange={(o) => !o && close()} title={title} wide>
       {/* a click or key in here must not reach the editor / card behind (React events pass through portals) */}
       <div className="p-4" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
         <div className="max-h-[60dvh] overflow-auto rounded-lg border border-line">
@@ -174,7 +189,7 @@ export function TableGrid({
               {t('editor.editMarkdown')}
             </Button>
           )}
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={close}>
             {t('common.cancel')}
           </Button>
           <Button variant="primary" data-testid="table-save" onClick={() => onSave(model())}>
@@ -183,5 +198,12 @@ export function TableGrid({
         </div>
       </div>
     </Dialog>
+    {asking && (
+      // its form must not submit anything behind (React submit events pass through portals)
+      <div onSubmit={(e) => e.stopPropagation()}>
+        <ConfirmDialog title={t('editor.discardTitle')} message={t('editor.discardTable')} confirmLabel={t('editor.discard')} onConfirm={onClose} onClose={() => setAsking(false)} />
+      </div>
+    )}
+    </>
   )
 }

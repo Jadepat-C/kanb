@@ -538,9 +538,12 @@ class HtmlBlockWidget extends WidgetType {
     // the height is only known once React has drawn it
     requestAnimationFrame(() => view.requestMeasure())
     setTimeout(() => view.requestMeasure(), 150)
+    // a <details> opens and closes in place: its summary (and links) are not "click to edit the source"
+    const interactive = (e: Event) => !!(e.target as HTMLElement).closest('summary, a')
+    wrap.addEventListener('click', (e) => interactive(e) && e.stopPropagation()) // the editor's "click to focus" must not see it
+    wrap.addEventListener('toggle', () => view.requestMeasure(), true) // it changes height
     wrap.addEventListener('mousedown', (e) => {
-      const link = (e.target as HTMLElement).closest('a')
-      if (link && !view.state.readOnly) return // links open normally
+      if (interactive(e)) return
       if (view.state.readOnly) return
       e.preventDefault()
       view.dispatch({ selection: { anchor: view.posAtDOM(wrap) } })
