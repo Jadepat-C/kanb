@@ -71,6 +71,7 @@ const en = {
   event: {
     created: 'created this card in {{list}}', imported: 'imported this card from {{from}}', title: 'renamed the card from “{{from}}” to “{{to}}”',
     description: 'updated the description', priority: 'changed priority from {{from}} to {{to}}',
+    showChanges: 'Show changes', hideChanges: 'Hide changes', moreLines_one: '…and {{count}} more changed line', moreLines_other: '…and {{count}} more changed lines',
     status: 'changed status from {{from}} to {{to}}', noStatus: 'none', color: 'changed the color', due: 'changed the due date to {{to}}',
     dueCleared: 'removed the due date', start: 'changed the start date to {{to}}', startCleared: 'removed the start date', dependencies: 'changed what it waits for', moved: 'moved this card from {{from}} to {{to}}', archived: 'archived this card', restored: 'restored this card',
     labels: 'changed labels', assignees: 'changed assignees', owner: 'handed the card from {{from}} to {{to}}', ownerSet: 'made {{to}} the owner', added: 'added {{items}}', removed: 'removed {{items}}',
@@ -869,6 +870,7 @@ const th: Dict = {
   event: {
     created: 'สร้างการ์ดนี้ใน {{list}}', imported: 'นำเข้าการ์ดนี้จาก {{from}}', title: 'เปลี่ยนชื่อการ์ดจาก “{{from}}” เป็น “{{to}}”',
     description: 'แก้ไขรายละเอียด', priority: 'เปลี่ยนความสำคัญจาก {{from}} เป็น {{to}}',
+    showChanges: 'ดูสิ่งที่เปลี่ยน', hideChanges: 'ซ่อนสิ่งที่เปลี่ยน', moreLines_one: '…และอีก {{count}} บรรทัดที่เปลี่ยน', moreLines_other: '…และอีก {{count}} บรรทัดที่เปลี่ยน',
     status: 'เปลี่ยนสถานะจาก {{from}} เป็น {{to}}', noStatus: 'ไม่มี', color: 'เปลี่ยนสี', due: 'เปลี่ยนกำหนดส่งเป็น {{to}}',
     dueCleared: 'ลบกำหนดส่ง', start: 'เปลี่ยนวันเริ่มเป็น {{to}}', startCleared: 'ลบวันเริ่ม', dependencies: 'เปลี่ยนการ์ดที่ต้องรอ', moved: 'ย้ายการ์ดจาก {{from}} ไป {{to}}', archived: 'เก็บการ์ดนี้', restored: 'กู้คืนการ์ดนี้',
     labels: 'เปลี่ยนป้ายกำกับ', assignees: 'เปลี่ยนผู้รับผิดชอบ', owner: 'ส่งต่อการ์ดจาก {{from}} ให้ {{to}}', ownerSet: 'ตั้ง {{to}} เป็นเจ้าของ', added: 'เพิ่ม {{items}}', removed: 'นำออก {{items}}',

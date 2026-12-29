@@ -7,6 +7,7 @@ import {
   ArrowRightLeft,
   CalendarClock,
   Check,
+  ChevronRight,
   Crown,
   Download,
   Eye,
@@ -676,7 +677,7 @@ function Activity({
               </div>
             </li>
           ) : (
-            <li key={`e${i.id}`} className="flex items-center gap-3 pl-1.5 text-xs text-muted">
+            <li key={`e${i.id}`} className={clsx('flex gap-3 pl-1.5 text-xs text-muted', hasDiff(i) ? 'items-start' : 'items-center')}>
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-black/5 dark:bg-white/10">
                 <EventIcon kind={i.kind} />
               </span>
@@ -688,6 +689,7 @@ function Activity({
                 <span className="ml-1.5" title={fmtDate(i.created_at, true)}>
                   · {fmtRelative(i.created_at)}
                 </span>
+                {hasDiff(i) && <DescriptionDiff data={i.data} />}
               </span>
             </li>
           ),
@@ -709,6 +711,48 @@ function EventIcon({ kind }: { kind: string }) {
   if (kind === 'archived') return <Archive size={s} />
   if (kind === 'created' || kind === 'imported') return <Plus size={s} />
   return <Pencil size={s} />
+}
+
+interface DiffLine {
+  k: '+' | '-'
+  s: string
+}
+
+/** A description edit that has its changed lines (older entries, and texts too long to compare, have none). */
+const hasDiff = (e: { kind: string; data?: Record<string, unknown> | null }) => e.kind === 'description' && Array.isArray(e.data?.diff) && (e.data!.diff as unknown[]).length > 0
+
+/** The lines a description edit added and removed, folded away until asked for. */
+function DescriptionDiff({ data }: { data: Record<string, unknown> }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const lines = data.diff as DiffLine[]
+  const more = Number(data.more ?? 0)
+  const added = lines.filter((l) => l.k === '+').length
+  const removed = lines.length - added
+  return (
+    <span className="mt-0.5 block">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex items-center gap-1 rounded text-[11px] text-accent hover:underline cursor-pointer">
+        <ChevronRight size={11} className={clsx('transition-transform', open && 'rotate-90')} />
+        {open ? t('event.hideChanges') : t('event.showChanges')}
+        <span className="text-muted">
+          <span className="text-green-600 dark:text-green-400">+{added}</span> <span className="text-red-600 dark:text-red-400">−{removed}</span>
+        </span>
+      </button>
+      {open && (
+        <span className="mt-1 block max-h-60 overflow-auto rounded-md border border-line font-mono text-[11px] leading-relaxed text-[var(--text)]" data-testid="description-diff">
+          {lines.map((l, n) => (
+            <span key={n} className={clsx('flex gap-1.5 px-2', l.k === '+' ? 'bg-green-500/10' : 'bg-red-500/10')}>
+              <span aria-hidden className={clsx('w-3 shrink-0 select-none', l.k === '+' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400')}>
+                {l.k === '+' ? '+' : '−'}
+              </span>
+              <span className={clsx('min-w-0 whitespace-pre-wrap break-words', l.k === '-' && 'line-through decoration-red-500/40')}>{l.s || ' '}</span>
+            </span>
+          ))}
+          {more > 0 && <span className="block px-2 py-1 text-muted">{t('event.moreLines', { count: more })}</span>}
+        </span>
+      )}
+    </span>
+  )
 }
 
 function EventText({ kind, data }: { kind: string; data: Record<string, unknown> }) {

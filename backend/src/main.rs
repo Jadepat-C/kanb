@@ -44,6 +44,7 @@ mod setup;
 mod signup;
 mod sso;
 mod templates;
+mod textdiff;
 mod throttle;
 mod timelog;
 mod tokens;

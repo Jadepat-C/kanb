@@ -42,6 +42,11 @@ need configuration changes or break your data, and the image tag `:1` follows th
   pills like the other filters.
 
 ### Added
+- **The card history shows what changed in the description.** An entry like "Ann updated the description" now has a
+  *Show changes* link that unfolds the lines added (green) and removed (red). Edits by the same person within ten
+  minutes are still one entry, compared with the text from before the first of them. An image or file inside the text
+  shows only its name (`[image: logo.png]`), never the file itself, and no copy of it is kept. Entries from before
+  this version, and texts too long to compare, have no changes to show.
 - **Recurring cards: start and due dates, and patterns.** Each schedule now sets when its cards start and are due: a
   number of days after the day the card is made (0 = the same day) and a time, or no time for the whole day. A new
   schedule begins with the template's "due after (days)", and schedules you already had keep their due date exactly as

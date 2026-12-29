@@ -577,7 +577,7 @@ def main() -> int:
         problems.extend(msgs)
 
         # 12. departments, time tracking, My day, Admin → Boards, API tokens
-        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, calendar_filters_flow, time_zone_flow, recurring_dates_flow, tokens_flow, getting_started_flow):
+        for flow in (departments_flow, time_flow, time_perms_flow, agenda_flow, admin_boards_flow, auto_assign_flow, column_status_flow, owner_flow, bin_flow, dept_page_flow, person_card_flow, analytics_flow, recent_flow, calendar_filters_flow, time_zone_flow, recurring_dates_flow, description_diff_flow, tokens_flow, getting_started_flow):
             n, msgs = flow(w, f)
             checked += n
             problems.extend(msgs)
@@ -1224,6 +1224,53 @@ def recurring_dates_flow(w: World, f: dict):
     expect("changing something else keeps the dates (none here) and does not bring the template's back", st == 200 and g["due_days"] is None)
     st, h = o.call("PATCH", f"/recurrences/{a['id']}", {"due_days": 7, "due_time": "17:00"})
     expect("a due date can be changed later", st == 200 and h["due_days"] == 7 and h["due_time"].startswith("17:00"))
+    return n[0], problems
+
+
+def description_diff_flow(w: World, f: dict):
+    """The card history shows what changed in the description, as changed lines; files and images by name only."""
+    expect, problems, n = checker("description history")
+    o, e = w.people["owner"], w.people["editor"]
+    B = o.ok("POST", "/boards", {"name": "authz desc " + RUN, "description": "", "lists": ["L"]})
+    D = o.ok("GET", f"/boards/{B['id']}")
+    role = next(r["id"] for r in D["roles"] if r["name"] == "Editor")
+    o.ok("POST", f"/boards/{B['id']}/members", {"user_id": e.id, "role_id": role})
+    c = o.ok("POST", f"/lists/{D['lists'][0]['id']}/cards", {"title": "authz desc card"})["id"]
+    # the timeline lists the newest first
+    events = lambda who: [i for i in who.ok("GET", f"/cards/{c}/timeline") if i.get("kind") == "description"]
+    o.ok("PATCH", f"/cards/{c}", {"description": "one\ntwo\nthree"})
+    ev = events(o)
+    expect("a first description gives one entry with its lines added", len(ev) == 1 and [x["s"] for x in ev[0]["data"]["diff"]] == ["one", "two", "three"] and all(x["k"] == "+" for x in ev[0]["data"]["diff"]))
+    expect("the earlier text is never sent to the browser", "base" not in ev[0]["data"])
+    o.ok("PATCH", f"/cards/{c}", {"description": "one\n2\nthree"})
+    ev = events(o)
+    expect("a quick second edit by the same person merges into the same entry", len(ev) == 1)
+    expect("and the entry compares with the text before the first edit", [(x["k"], x["s"]) for x in ev[0]["data"]["diff"]] == [("+", "one"), ("+", "2"), ("+", "three")])
+    e.ok("PATCH", f"/cards/{c}", {"description": "one\n2\nthree\nfour"})
+    ev = events(o)
+    expect("another person's edit is its own entry", len(ev) == 2)
+    expect("showing just their change", [(x["k"], x["s"]) for x in ev[0]["data"]["diff"]] == [("+", "four")])
+    o.ok("PATCH", f"/cards/{c}", {"description": "one\nthree\nfour"})
+    ev = events(o)
+    expect("a removed line is shown as removed", [(x["k"], x["s"]) for x in ev[0]["data"]["diff"]] == [("-", "2")])
+    # a file or image is shown by its name, never as the file
+    st, att = o.upload(f"/cards/{c}/attachments", "logo.png", b"\x89PNG\r\n\x1a\nfake", "image/png")
+    expect("a file can be attached", st in (200, 201))
+    fid = att["id"] if isinstance(att, dict) else None
+    if fid:
+        o.ok("PATCH", f"/cards/{c}", {"description": f"one\nthree\nfour\n![shot](/api/files/{fid})\nsee [the logo](/api/files/{fid})"})
+        ev = events(o)
+        lines = [x["s"] for x in ev[0]["data"]["diff"]]
+        expect("an image and a file link show their file name", lines == ["[image: logo.png]", "see [file: logo.png]"] or lines[-2:] == ["[image: logo.png]", "see [file: logo.png]"])
+        expect("and nothing else about the file (no link to it)", all("/api/files" not in x for x in lines))
+    # a very long text is not compared, but the edit is still logged
+    o.ok("PATCH", f"/cards/{c}", {"description": "\n".join(str(i) for i in range(3500))})
+    ev = events(o)
+    expect("a text too long to compare still gets its entry, without lines", len(ev) >= 3 and not ev[0]["data"].get("diff"))
+    # a person who can't see the card sees no history of it
+    x = w.people["outsider"]
+    st, _ = x.call("GET", f"/cards/{c}/timeline")
+    expect("an outsider can't read the history", st in (403, 404))
     return n[0], problems
 
 
