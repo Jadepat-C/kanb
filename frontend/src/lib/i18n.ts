@@ -141,7 +141,7 @@ const en = {
     minStars_one: '{{count}}+ star', minStars_other: '{{count}}+ stars', noPriority: 'No stars',
     overdue: 'Overdue', today: 'Due today', week: 'Due within 7 days', none: 'No due date', has: 'Has a due date', owner: 'Owner',
     allOwners: 'All owners', ownedBy: 'Owner',
-    findPerson: 'Find a person…', recentPeople: 'Recently searched', noPeople: 'Nobody on this board matches.',
+    findPerson: 'Find a person…', findLabel: 'Find a label…', noLabels: 'No label matches.', recentPeople: 'Recently searched', noPeople: 'Nobody on this board matches.',
     peopleHint: 'Shows cards where they’re assigned or the owner.', removePerson: 'Remove {{name}}',
   },
   sort: {
@@ -929,7 +929,7 @@ const th: Dict = {
     minStars_one: '{{count}} ดาวขึ้นไป', minStars_other: '{{count}} ดาวขึ้นไป', noPriority: 'ไม่มีดาว',
     overdue: 'เลยกำหนด', today: 'ครบกำหนดวันนี้', week: 'ครบกำหนดใน 7 วัน', none: 'ไม่มีกำหนดส่ง', has: 'มีกำหนดส่ง', owner: 'เจ้าของ',
     allOwners: 'เจ้าของทั้งหมด', ownedBy: 'เจ้าของ',
-    findPerson: 'ค้นหาคน…', recentPeople: 'ค้นหาล่าสุด', noPeople: 'ไม่มีใครในบอร์ดนี้ตรงกับที่ค้นหา',
+    findPerson: 'ค้นหาคน…', findLabel: 'ค้นหาป้ายกำกับ…', noLabels: 'ไม่มีป้ายกำกับที่ตรงกัน', recentPeople: 'ค้นหาล่าสุด', noPeople: 'ไม่มีใครในบอร์ดนี้ตรงกับที่ค้นหา',
     peopleHint: 'แสดงการ์ดที่เขาถูกมอบหมายหรือเป็นเจ้าของ', removePerson: 'เอา {{name}} ออก',
   },
   sort: {
