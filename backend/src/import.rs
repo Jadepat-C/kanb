@@ -55,6 +55,8 @@ struct Upload {
     filename: String,
     bytes: Vec<u8>,
     options: Options,
+    /// the importer's time zone: CSV dates without a zone are read in it
+    tz: Option<String>,
 }
 
 async fn read_upload(state: &AppState, mut mp: Multipart) -> AppResult<Upload> {
@@ -81,7 +83,7 @@ async fn read_upload(state: &AppState, mut mp: Multipart) -> AppResult<Upload> {
         }
     }
     let (filename, bytes) = file.ok_or(AppError::BadRequest("invalid_upload"))?;
-    Ok(Upload { filename, bytes, options })
+    Ok(Upload { filename, bytes, options, tz: None })
 }
 
 struct Parsed {
@@ -127,7 +129,8 @@ fn parse(up: Upload) -> AppResult<Parsed> {
         }
         Format::Csv => {
             let rows = fmt::parse_csv(&up.bytes).map_err(AppError::BadRequest)?;
-            let map = up.options.csv.clone().unwrap_or_else(|| fmt::guess(&rows[0]));
+            let mut map = up.options.csv.clone().unwrap_or_else(|| fmt::guess(&rows[0]));
+            map.tz = up.tz.clone();
             let model = fmt::csv(&rows, &map, &base);
             let sample = rows.iter().skip(1).take(5).cloned().collect();
             Parsed { format, model, csv: Some((rows[0].clone(), sample, map)), zip: None }
@@ -177,7 +180,8 @@ async fn match_people(db: &sqlx::PgPool, people: &[fmt::Person], by_email: bool)
 
 pub async fn preview(State(state): State<AppState>, CurrentUser(u): CurrentUser, mp: Multipart) -> AppResult<Json<Value>> {
     may_create(&u)?;
-    let up = read_upload(&state, mp).await?;
+    let mut up = read_upload(&state, mp).await?;
+    up.tz = u.time_zone.clone();
     let p = {
         let _slot = crate::heavy(&state).await;
         tokio::task::spawn_blocking(move || parse(up)).await.map_err(|e| AppError::Internal(e.into()))??
@@ -211,7 +215,8 @@ pub async fn preview(State(state): State<AppState>, CurrentUser(u): CurrentUser,
 
 pub async fn import(State(state): State<AppState>, CurrentUser(u): CurrentUser, ClientIp(ip): ClientIp, mp: Multipart) -> AppResult<Json<Value>> {
     may_create(&u)?;
-    let up = read_upload(&state, mp).await?;
+    let mut up = read_upload(&state, mp).await?;
+    up.tz = u.time_zone.clone();
     let (name, add_members, done_columns) = (up.options.name.clone(), up.options.add_members, up.options.done_columns);
     let _slot = crate::heavy(&state).await;
     let mut p = tokio::task::spawn_blocking(move || parse(up)).await.map_err(|e| AppError::Internal(e.into()))??;
