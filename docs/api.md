@@ -247,7 +247,7 @@ is `{done, failed: [{id, error}]}`.
 | GET | `/search` | signed in | `?q=…&board_id=…`: boards and cards you can see |
 | GET | `/recent` | signed in | the cards you opened last, newest first: `?limit=` (default 5, at most 10) and `&board_id=` for one board. Only cards you can still see: archived cards, archived boards and boards you left are left out. Each has `board_name`, `board_color`, `list_name`, `number`, `title`, `viewed_at` |
 | POST | `/cards/{id}/view` | can read the card | record that you opened it (the web app does this when a card opens). The latest 50 per person are kept |
-| GET | `/calendar` | signed in | cards due between `?from=` and `&to=` (RFC 3339), optionally `&board_id=` |
+| GET | `/calendar` | signed in | cards due between `?from=` and `&to=` (RFC 3339), optionally `&board_id=`; each card also has `owner_id`, `is_member` (whether you are on its board) and `people` (its assignees and owner) |
 | GET | `/me/agenda` | signed in | "My day": your open cards that are overdue, due soon (your `my_day.days`, plus a day for time zones) or already started, on boards you're a member of: assigned to you, and the ones you watch or created if `my_day` says so. Each has `reason`, plus `done_status_id` and `can_status` for ticking it off |
 | GET | `/notifications` | signed in | your notifications (`?unread_only=true` for unread ones) |
 | POST | `/notifications/read` | signed in | mark read: `{ids}`, `{card_id}` or `{all: true}` |

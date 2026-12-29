@@ -157,7 +157,7 @@ const en = {
     gantt: 'Gantt', analytics: 'Analytics',
     board: 'Board', calendar: 'Calendar', today: 'Today', month: 'Month', week: 'Week', unscheduled: 'No due date',
     dragHint: 'Drag onto a day to schedule; drag back here to clear the date.', more_one: '+{{count}} more', more_other: '+{{count}} more',
-    addCard: 'Add card on this day', allBoards: 'All boards', nothingDue: 'Nothing due this day.',
+    addCard: 'Add card on this day', allBoards: 'All boards', nBoards_one: '{{count}} board', nBoards_other: '{{count}} boards', findBoard: 'Find a board…', noBoards: 'No board matches.', onlyMyBoards: 'Only boards I’m on', onlyMyBoardsHint: 'Leave out boards you can see as an admin but aren’t a member of', nothingDue: 'Nothing due this day.',
   },
   menu: {
     open: 'Open', newCard: 'New card', newCardOnDay: 'New card on this day', newCardTop: 'New card at top', newCardBottom: 'New card at bottom',
@@ -947,7 +947,7 @@ const th: Dict = {
     gantt: 'แกนต์', analytics: 'วิเคราะห์',
     board: 'บอร์ด', calendar: 'ปฏิทิน', today: 'วันนี้', month: 'เดือน', week: 'สัปดาห์', unscheduled: 'ไม่มีกำหนดส่ง',
     dragHint: 'ลากไปวางบนวันที่เพื่อกำหนดวัน ลากกลับมาที่นี่เพื่อลบวันที่', more_one: 'อีก {{count}} รายการ', more_other: 'อีก {{count}} รายการ',
-    addCard: 'เพิ่มการ์ดในวันนี้', allBoards: 'ทุกบอร์ด', nothingDue: 'ไม่มีการ์ดครบกำหนดวันนี้',
+    addCard: 'เพิ่มการ์ดในวันนี้', allBoards: 'ทุกบอร์ด', nBoards_other: '{{count}} บอร์ด', findBoard: 'ค้นหาบอร์ด…', noBoards: 'ไม่มีบอร์ดที่ตรงกัน', onlyMyBoards: 'เฉพาะบอร์ดที่ฉันเป็นสมาชิก', onlyMyBoardsHint: 'ไม่รวมบอร์ดที่คุณเห็นในฐานะผู้ดูแลแต่ไม่ได้เป็นสมาชิก', nothingDue: 'ไม่มีการ์ดครบกำหนดวันนี้',
   },
   menu: {
     open: 'เปิด', newCard: 'การ์ดใหม่', newCardOnDay: 'สร้างการ์ดในวันนี้', newCardTop: 'การ์ดใหม่ด้านบน', newCardBottom: 'การ์ดใหม่ด้านล่าง',

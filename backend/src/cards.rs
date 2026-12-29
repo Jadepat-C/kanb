@@ -1110,6 +1110,11 @@ pub struct CalendarItem {
     start_at: Option<DateTime<Utc>>,
     assignee_names: Vec<String>,
     labels: Value,
+    /// for the calendar's filters: who owns the card, whether I'm on its board (a super admin sees every board),
+    /// and everyone on it (assignees and the owner) as board-member-shaped entries
+    owner_id: Option<Uuid>,
+    is_member: bool,
+    people: Value,
     #[serde(skip)]
     description: String,
     #[sqlx(skip)]
@@ -1132,7 +1137,11 @@ pub async fn calendar(
                 ($1 OR COALESCE(r.is_owner OR ('cards.due' = ANY(r.permissions) AND (NOT r.own_cards_only OR c.owner_id = $2)), false)) AS can_edit,
                 COALESCE(s.is_done, false) AS done, c.start_at, c.description,
                 COALESCE((SELECT array_agg({DN} ORDER BY u.display_name) FROM card_assignees a JOIN users u ON u.id = a.user_id WHERE a.card_id = c.id), '{{}}') AS assignee_names,
-                COALESCE((SELECT json_agg(json_build_object('name', x.name, 'color', x.color) ORDER BY x.name) FROM card_labels cl JOIN labels x ON x.id = cl.label_id WHERE cl.card_id = c.id), '[]'::json) AS labels
+                COALESCE((SELECT json_agg(json_build_object('name', x.name, 'color', x.color) ORDER BY x.name) FROM card_labels cl JOIN labels x ON x.id = cl.label_id WHERE cl.card_id = c.id), '[]'::json) AS labels,
+                c.owner_id, (m.user_id IS NOT NULL) AS is_member,
+                COALESCE((SELECT json_agg(json_build_object('user_id', u.id, 'display_name', u.display_name, 'username', u.username,
+                                                            'avatar_color', u.avatar_color, 'avatar_id', u.avatar_id) ORDER BY u.display_name)
+                          FROM users u WHERE u.id = c.owner_id OR u.id IN (SELECT user_id FROM card_assignees WHERE card_id = c.id)), '[]'::json) AS people
          FROM cards c
          JOIN boards b ON b.id = c.board_id
          JOIN lists l ON l.id = c.list_id
