@@ -83,6 +83,9 @@ need configuration changes or break your data, and the image tag `:1` follows th
 - **Search when choosing a person or label on a card.** The owner, assignee and label pickers in the card dialog have a
   search box (name or username for people), ↑ ↓ to move and Enter to pick. The assignee and label lists stay open, so
   you can pick several in a row.
+- **Card templates, recurring schedules and auto-assign use the same search.** The assignees (and the template's
+  labels) are shown as chips you can take off, and **+** opens a search list that stays open, so a board with many
+  people or labels no longer fills the dialog with buttons.
 - **Help page** (account menu → Help): a short tour of Kanb in English and Thai, replacing the tutorial board. The
   Boards page links to it.
 

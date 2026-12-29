@@ -10,6 +10,7 @@ import type { BoardHelpers } from '../lib/board'
 import { fmtDate } from '../lib/prefs'
 import { avatarUrl, label } from '../lib/user'
 import { TimeInput } from './DateInput'
+import { PeoplePicker } from './ChosenPickers'
 import { ask } from './dialogs'
 import { toastError, toastSuccess } from './toast'
 import { Avatar, Button, Dialog, Field, Input, Toggle } from './ui'
@@ -259,22 +260,7 @@ function RuleDialog({ b, boardId, rule, onClose }: { b: BoardHelpers; boardId: s
         )}
         <div>
           <div className="mb-1.5 text-xs font-medium text-muted">{t('recurring.assignees')}</div>
-          <div className="flex flex-wrap gap-1">
-            {data.members.map((m) => {
-              const on = f.assignee_ids.includes(m.user_id)
-              return (
-                <button
-                  type="button"
-                  key={m.user_id}
-                  onClick={() => setF({ ...f, assignee_ids: on ? f.assignee_ids.filter((x) => x !== m.user_id) : [...f.assignee_ids, m.user_id] })}
-                  className={clsx('flex items-center gap-1 rounded-full border py-0.5 pl-0.5 pr-2 text-xs cursor-pointer', on ? 'border-accent bg-accent/10' : 'border-line')}
-                >
-                  <Avatar name={label(m)} color={m.avatar_color} src={avatarUrl(m.avatar_id)} size={18} />
-                  {label(m)}
-                </button>
-              )
-            })}
-          </div>
+          <PeoplePicker members={data.members} value={f.assignee_ids} onChange={(assignee_ids) => setF({ ...f, assignee_ids })} />
         </div>
         {(['start', 'due'] as const).map((k) => {
           const on = f[`${k}_on`]
