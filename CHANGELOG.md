@@ -21,6 +21,12 @@ need configuration changes or break your data, and the image tag `:1` follows th
   under the first of them. Dragging it out of one person's lane takes that person off the card (the others stay);
   dragging it to *Unassigned* removes everyone. Lanes by label, priority, status and department are unchanged.
 
+### Changed
+- **Board filters.** *Whose cards* now lets you pick what the people are: *Assigned or owner*, *Assigned* or *Owner*.
+  With two or more labels chosen, an *Or / And* switch next to *Labels* picks cards with any of them or with all of
+  them. Priority is now a multi-select of ★, ★★, ★★★ and *No stars* instead of "★ and up". The Lanes menu is a set of
+  pills like the other filters.
+
 ### Added
 - **Search when choosing a person or label on a card.** The owner, assignee and label pickers in the card dialog have a
   search box (name or username for people), ↑ ↓ to move and Enter to pick. The assignee and label lists stay open, so

@@ -43,7 +43,8 @@ import { errorText } from '../lib/i18n'
 import type { BoardDetail, CardSummary } from '../lib/types'
 import { avatarUrl, label } from '../lib/user'
 import { PersonHover } from '../components/PersonCard'
-import { PeopleFilter } from '../components/PeopleFilter'
+import { PeopleFilter, type PeopleRole } from '../components/PeopleFilter'
+import { Chip, FilterGroup, Segmented } from '../components/FilterBits'
 
 type Columns = Record<string, string[]>
 
@@ -154,12 +155,14 @@ export function BoardPage() {
   // with the filter box focused and empty: the 5 cards I opened last on this board
   const recent = useRecent(boardId, searchFocus && !text.trim())
   const [mine, setMine] = useState(false)
-  const [people, setPeople] = useState<string[]>([]) // user ids; a card matches when one of them is assigned or owns it
+  const [people, setPeople] = useState<string[]>([]) // user ids; a card matches when one of them is assigned, owns it, or either (peopleRole)
+  const [peopleRole, setPeopleRole] = useState<PeopleRole>('any')
   const [labelFilter, setLabelFilter] = useState<string[]>([])
+  const [labelMode, setLabelMode] = useState<'or' | 'and'>('or') // any of the chosen labels, or all of them
   const [statusFilter, setStatusFilter] = useState<string[]>([]) // status ids; '' = no status
-  const [minPriority, setMinPriority] = useState(0) // 0 = any, -1 = no stars
+  const [priorities, setPriorities] = useState<number[]>([]) // the star counts to show (0 = none); empty = any
   const [due, setDue] = useState<DueFilter>('any')
-  const extraFilters = people.length + statusFilter.length + (minPriority !== 0 ? 1 : 0) + (due !== 'any' ? 1 : 0)
+  const extraFilters = people.length + statusFilter.length + priorities.length + (due !== 'any' ? 1 : 0)
   const filtering = !!text.trim() || mine || labelFilter.length > 0 || extraFilters > 0
   // everything in the Filters popover (the search box shows itself)
   const filterCount = extraFilters + (mine ? 1 : 0) + labelFilter.length
@@ -167,9 +170,11 @@ export function BoardPage() {
     setText('')
     setMine(false)
     setPeople([])
+    setPeopleRole('any')
     setLabelFilter([])
+    setLabelMode('or')
     setStatusFilter([])
-    setMinPriority(0)
+    setPriorities([])
     setDue('any')
   }
 
@@ -181,10 +186,10 @@ export function BoardPage() {
     const q = text.trim().toLowerCase().replace(/^#/, '')
     const match = (c: CardSummary) => {
       if (mine && !c.assignee_ids.includes(me?.id ?? '')) return false
-      if (people.length && !people.some((u) => c.owner_id === u || c.assignee_ids.includes(u))) return false
-      if (labelFilter.length && !labelFilter.some((l) => c.label_ids.includes(l))) return false
+      if (people.length && !people.some((u) => (peopleRole !== 'assignee' && c.owner_id === u) || (peopleRole !== 'owner' && c.assignee_ids.includes(u)))) return false
+      if (labelFilter.length && !(labelMode === 'and' ? labelFilter.every((l) => c.label_ids.includes(l)) : labelFilter.some((l) => c.label_ids.includes(l)))) return false
       if (statusFilter.length && !statusFilter.includes(c.status_id ?? '')) return false
-      if (minPriority === -1 ? c.priority !== 0 : c.priority < minPriority) return false
+      if (priorities.length && !priorities.includes(c.priority)) return false
       if (!matchDue(c.due_at, due, c.done)) return false
       if (!q) return true
       const hay = [
@@ -201,7 +206,7 @@ export function BoardPage() {
     const out: Columns = {}
     for (const l of data?.lists ?? []) out[l.id] = (full[l.id] ?? []).filter((id) => match(cardsById.get(id)!))
     return out
-  }, [data, full, text, mine, people, labelFilter, statusFilter, minPriority, due, me, cardsById, b.labels, b.members])
+  }, [data, full, text, mine, people, peopleRole, labelFilter, labelMode, statusFilter, priorities, due, me, cardsById, b.labels, b.members])
 
   // drag state: while dragging (and until the server confirms) we render from `override`
   const [override, setOverride] = useState<Columns | null>(null)
@@ -446,10 +451,25 @@ export function BoardPage() {
               <Chip active={mine} onClick={() => setMine(!mine)}>
                 <User size={12} /> {t('board.onlyMine')}
               </Chip>
-              <PeopleFilter boardId={boardId} members={data.members} selected={people} onChange={setPeople} />
+              <PeopleFilter boardId={boardId} members={data.members} selected={people} onChange={setPeople} role={peopleRole} onRole={setPeopleRole} />
             </FilterGroup>
             {data.labels.length > 0 && (
-              <FilterGroup title={t('board.labels')}>
+              <FilterGroup
+                title={t('board.labels')}
+                action={
+                  labelFilter.length > 1 ? (
+                    <Segmented
+                      value={labelMode}
+                      onChange={setLabelMode}
+                      label={t('board.labels')}
+                      options={[
+                        { value: 'or', label: t('filter.labelOr'), title: t('filter.labelOrHint') },
+                        { value: 'and', label: t('filter.labelAnd'), title: t('filter.labelAndHint') },
+                      ]}
+                    />
+                  ) : undefined
+                }
+              >
                 {data.labels.map((l) => (
                   <Chip
                     key={l.id}
@@ -475,14 +495,14 @@ export function BoardPage() {
               ))}
             </FilterGroup>
             <FilterGroup title={t('filter.priority')}>
-              <Chip active={minPriority === 0} onClick={() => setMinPriority(0)}>{t('filter.any')}</Chip>
               {[1, 2, 3].map((n) => (
-                <Chip key={n} active={minPriority === n} onClick={() => setMinPriority(n)}>
+                <Chip key={n} active={priorities.includes(n)} onClick={() => setPriorities((p) => (p.includes(n) ? p.filter((x) => x !== n) : [...p, n]))}>
                   {'★'.repeat(n)}
-                  {n < 3 ? '+' : ''}
                 </Chip>
               ))}
-              <Chip active={minPriority === -1} onClick={() => setMinPriority(-1)}>{t('filter.noPriority')}</Chip>
+              <Chip active={priorities.includes(0)} onClick={() => setPriorities((p) => (p.includes(0) ? p.filter((x) => x !== 0) : [...p, 0]))}>
+                {t('filter.noPriority')}
+              </Chip>
             </FilterGroup>
             <FilterGroup title={t('filter.due')}>
               {(['any', 'overdue', 'today', 'week', 'has', 'none'] as DueFilter[]).map((k) => (
@@ -501,34 +521,33 @@ export function BoardPage() {
           </div>
         </Popover>
         {view === 'board' && (
-          <Menu>
-            <MenuTrigger asChild>
+          <Popover
+            trigger={
               <Button variant={lanes.by ? 'primary' : 'outline'} size="sm" className="shrink-0">
                 <Rows3 size={14} /> {lanes.by ? t(`lanes.by_${lanes.by}`) : t('lanes.title')}
               </Button>
-            </MenuTrigger>
-            <MenuContent align="start">
-              <MenuItem onSelect={() => setLanes({ ...lanes, by: null })}>
-                {t('lanes.off')}
-                {!lanes.by && <Check size={14} className="ml-auto" />}
-              </MenuItem>
-              {LANE_OPTIONS.filter((o) => o !== 'department' || hasDepartments).map((o) => (
-                <MenuItem key={o} onSelect={() => setLanes({ ...lanes, by: o })}>
-                  {t(`lanes.by_${o}`)}
-                  {lanes.by === o && <Check size={14} className="ml-auto" />}
-                </MenuItem>
-              ))}
+            }
+          >
+            <div className="space-y-3" data-testid="lane-options">
+              <FilterGroup title={t('lanes.groupBy')}>
+                <Chip active={!lanes.by} onClick={() => setLanes({ ...lanes, by: null })}>
+                  {t('lanes.off')}
+                </Chip>
+                {LANE_OPTIONS.filter((o) => o !== 'department' || hasDepartments).map((o) => (
+                  <Chip key={o} active={lanes.by === o} onClick={() => setLanes({ ...lanes, by: o })}>
+                    {t(`lanes.opt_${o}`)}
+                  </Chip>
+                ))}
+              </FilterGroup>
               {(lanes.by === 'assignee' || lanes.by === 'label' || lanes.by === 'department') && (
-                <>
-                  <div className="my-1 h-px bg-[var(--border)]" />
-                  <MenuItem onSelect={() => setLanes({ ...lanes, empty: !lanes.empty })}>
+                <FilterGroup title={t('lanes.show')}>
+                  <Chip active={lanes.empty} onClick={() => setLanes({ ...lanes, empty: !lanes.empty })}>
                     {t('lanes.showEmpty')}
-                    {lanes.empty && <Check size={14} className="ml-auto" />}
-                  </MenuItem>
-                </>
+                  </Chip>
+                </FilterGroup>
               )}
-            </MenuContent>
-          </Menu>
+            </div>
+          </Popover>
         )}
         {filtering && (
           <Button variant="ghost" size="sm" className="shrink-0 px-1.5" onClick={clearFilters} aria-label={t('board.clearFilters')} title={t('board.clearFilters')}>
@@ -812,30 +831,6 @@ const VIEW_ICON: Record<(typeof VIEWS)[number], React.ReactNode> = {
   calendar: <CalendarDays size={14} />,
   gantt: <ChartGantt size={14} />,
   analytics: <ChartColumn size={14} />,
-}
-
-function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <div className="mb-1.5 text-xs font-medium text-muted">{title}</div>
-      <div className="flex flex-wrap gap-1">{children}</div>
-    </div>
-  )
-}
-
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={clsx(
-        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs cursor-pointer',
-        active ? 'border-accent bg-accent/10 font-medium text-accent dark:text-[#a9bdf5]' : 'border-line text-muted hover:bg-black/5 dark:hover:bg-white/5',
-      )}
-    >
-      {children}
-    </button>
-  )
 }
 
 /** Avatars of the other people on this board; hover shows what each is doing. */

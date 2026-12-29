@@ -42,16 +42,23 @@ export function PickList<T>({
     <div className={clsx('space-y-1.5', className)}>
       <Input
         value={q}
-        onChange={(e) => (setQ(e.target.value), setAt(0))}
+        onChange={(e) => {
+          setQ(e.target.value)
+          setAt(0)
+        }}
         placeholder={placeholder}
         aria-label={placeholder}
         className="h-8"
         autoComplete="off"
         spellCheck={false}
         onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') (e.preventDefault(), setAt(Math.min(cur + 1, shown.length - 1)))
-          else if (e.key === 'ArrowUp') (e.preventDefault(), setAt(Math.max(cur - 1, 0)))
-          else if (e.key === 'Enter') {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            setAt(Math.min(cur + 1, shown.length - 1))
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            setAt(Math.max(cur - 1, 0))
+          } else if (e.key === 'Enter') {
             e.preventDefault()
             if (shown[cur]) onPick(shown[cur])
           }

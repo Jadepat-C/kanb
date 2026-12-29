@@ -142,7 +142,8 @@ const en = {
     overdue: 'Overdue', today: 'Due today', week: 'Due within 7 days', none: 'No due date', has: 'Has a due date', owner: 'Owner',
     allOwners: 'All owners', ownedBy: 'Owner',
     findPerson: 'Find a person…', findLabel: 'Find a label…', noLabels: 'No label matches.', recentPeople: 'Recently searched', noPeople: 'Nobody on this board matches.',
-    peopleHint: 'Shows cards where they’re assigned or the owner.', removePerson: 'Remove {{name}}',
+    role_any: 'Assigned or owner', role_assignee: 'Assigned', role_owner: 'Owner', peopleHint_any: 'Shows cards they’re assigned to or own.', peopleHint_assignee: 'Shows cards they’re assigned to.', peopleHint_owner: 'Shows cards they own.',
+    labelOr: 'Or', labelAnd: 'And', labelOrHint: 'Cards with any of the chosen labels', labelAndHint: 'Cards with all of the chosen labels', removePerson: 'Remove {{name}}',
   },
   sort: {
     title: 'Sort cards by', priority: 'Priority (high first)', due: 'Due date (soonest first)', created: 'Newest first',
@@ -757,7 +758,8 @@ const en = {
     revoke: 'Revoke', revokeTitle: 'Revoke “{{name}}”?', revokeMsg: 'Scripts using it stop working at once.',
   },
   lanes: {
-    title: 'Lanes', off: 'No lanes', showEmpty: 'Show empty lanes',
+    title: 'Lanes', off: 'No lanes', showEmpty: 'Show empty lanes', groupBy: 'Group lanes by', show: 'Show',
+    opt_assignee: 'Assignee', opt_label: 'Label', opt_priority: 'Priority', opt_status: 'Status', opt_department: 'Department',
     by_assignee: 'Lanes: assignee', by_label: 'Lanes: label', by_priority: 'Lanes: priority', by_status: 'Lanes: status', by_department: 'Lanes: department',
     none_assignee: 'Unassigned', none_label: 'No label', none_priority: 'No priority', none_status: 'No status', none_department: 'No department',
     assignTo: 'Assign to', collapse: 'Collapse lane', expand: 'Expand lane', collapseAll: 'Collapse all lanes', expandAll: 'Expand all lanes', newInLane: 'New card in this lane', cantChangeDepartment: 'A card’s department comes from its assignee: change the assignee instead.',
@@ -930,7 +932,8 @@ const th: Dict = {
     overdue: 'เลยกำหนด', today: 'ครบกำหนดวันนี้', week: 'ครบกำหนดใน 7 วัน', none: 'ไม่มีกำหนดส่ง', has: 'มีกำหนดส่ง', owner: 'เจ้าของ',
     allOwners: 'เจ้าของทั้งหมด', ownedBy: 'เจ้าของ',
     findPerson: 'ค้นหาคน…', findLabel: 'ค้นหาป้ายกำกับ…', noLabels: 'ไม่มีป้ายกำกับที่ตรงกัน', recentPeople: 'ค้นหาล่าสุด', noPeople: 'ไม่มีใครในบอร์ดนี้ตรงกับที่ค้นหา',
-    peopleHint: 'แสดงการ์ดที่เขาถูกมอบหมายหรือเป็นเจ้าของ', removePerson: 'เอา {{name}} ออก',
+    role_any: 'มอบหมายหรือเป็นเจ้าของ', role_assignee: 'ผู้รับผิดชอบ', role_owner: 'เจ้าของ', peopleHint_any: 'แสดงการ์ดที่เขาถูกมอบหมายหรือเป็นเจ้าของ', peopleHint_assignee: 'แสดงการ์ดที่เขาถูกมอบหมาย', peopleHint_owner: 'แสดงการ์ดที่เขาเป็นเจ้าของ',
+    labelOr: 'หรือ', labelAnd: 'และ', labelOrHint: 'การ์ดที่มีป้ายกำกับใดป้ายหนึ่งที่เลือก', labelAndHint: 'การ์ดที่มีป้ายกำกับครบทุกป้ายที่เลือก', removePerson: 'เอา {{name}} ออก',
   },
   sort: {
     title: 'เรียงการ์ดตาม', priority: 'ความสำคัญ (มากไปน้อย)', due: 'กำหนดส่ง (ใกล้สุดก่อน)', created: 'ใหม่สุดก่อน',
@@ -1543,7 +1546,8 @@ const th: Dict = {
     revoke: 'เพิกถอน', revokeTitle: 'เพิกถอน “{{name}}” หรือไม่?', revokeMsg: 'สคริปต์ที่ใช้โทเค็นนี้จะหยุดทำงานทันที',
   },
   lanes: {
-    title: 'เลน', off: 'ไม่แบ่งเลน', showEmpty: 'แสดงเลนที่ว่าง',
+    title: 'เลน', off: 'ไม่แบ่งเลน', showEmpty: 'แสดงเลนที่ว่าง', groupBy: 'แบ่งเลนตาม', show: 'แสดง',
+    opt_assignee: 'ผู้รับผิดชอบ', opt_label: 'ป้ายกำกับ', opt_priority: 'ความสำคัญ', opt_status: 'สถานะ', opt_department: 'แผนก',
     by_assignee: 'เลน: ผู้รับผิดชอบ', by_label: 'เลน: ป้ายกำกับ', by_priority: 'เลน: ความสำคัญ', by_status: 'เลน: สถานะ', by_department: 'เลน: แผนก',
     none_assignee: 'ยังไม่มอบหมาย', none_label: 'ไม่มีป้ายกำกับ', none_priority: 'ไม่มีความสำคัญ', none_status: 'ไม่มีสถานะ', none_department: 'ไม่มีแผนก',
     assignTo: 'มอบหมายให้', collapse: 'ย่อแถว', expand: 'ขยายแถว', collapseAll: 'ย่อทุกแถว', expandAll: 'ขยายทุกแถว', newInLane: 'การ์ดใหม่ในแถวนี้', cantChangeDepartment: 'แผนกของการ์ดมาจากผู้รับผิดชอบ ให้เปลี่ยนผู้รับผิดชอบแทน',
