@@ -1180,7 +1180,7 @@ pub async fn calendar(
          LEFT JOIN board_roles r ON r.id = m.role_id
          WHERE c.archived_at IS NULL AND b.archived_at IS NULL AND l.archived_at IS NULL
            AND c.due_at >= $3 AND c.due_at < $4
-           AND ($1 OR m.user_id IS NOT NULL)
+           AND (($1 AND NOT b.is_tutorial) OR m.user_id IS NOT NULL)
            AND ($5::uuid IS NULL OR c.board_id = $5)
          ORDER BY c.due_at, c.number
          LIMIT 3000"

@@ -1150,6 +1150,22 @@ def getting_started_flow(w: World, f: dict):
     expect("a new account starts with no boards", boards == [])
     st, _ = u.call("POST", "/me/tutorial")
     expect("the tutorial board endpoint is gone", st in (404, 405))
+    # Tutorial boards that already exist (installs from before the Help page) stay out of a super admin's everyday views, but
+    # Admin → Boards still lists them with a flag so they can be shown and managed. (They can't be created through the
+    # API, so this only runs where an install has some.)
+    me = w.admin.ok("GET", "/me")["id"]
+    _, rows = w.admin.call("GET", "/admin/boards")
+    foreign = [b for b in rows if b.get("is_tutorial") and not any(o.get("id") == me for o in b.get("owners", []))]
+    if foreign:
+        _, mine = w.admin.call("GET", "/boards")
+        ids = {b["id"] for b in mine}
+        expect("a super admin's board list leaves out other people's tutorial boards", not any(b["id"] in ids for b in foreign))
+        _, hits = w.admin.call("GET", "/search?q=" + urllib.parse.quote(max(foreign[0]["name"].split(), key=len)))
+        hit_boards = {b["id"] for b in (hits.get("boards") or [])}
+        expect("search leaves them out too", not any(b["id"] in hit_boards for b in foreign))
+        expect("Admin → Boards still lists them, flagged", all(b["is_tutorial"] for b in foreign))
+        st, _ = w.admin.call("GET", f"/boards/{foreign[0]['id']}")
+        expect("a super admin can still open one by its link", st == 200)
     return count[0], problems
 
 

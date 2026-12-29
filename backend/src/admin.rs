@@ -341,7 +341,7 @@ pub async fn profile_card(State(state): State<AppState>, CurrentUser(me): Curren
         "SELECT b.id, b.name, b.color FROM boards b
          JOIN board_members them ON them.board_id = b.id AND them.user_id = $1
          JOIN board_members me ON me.board_id = b.id AND me.user_id = $2
-         WHERE b.archived_at IS NULL
+         WHERE b.archived_at IS NULL AND NOT b.is_tutorial
          ORDER BY b.updated_at DESC",
     )
     .bind(id)
