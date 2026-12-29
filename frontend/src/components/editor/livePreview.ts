@@ -10,6 +10,7 @@ import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { balancedHtml, safeStyle } from '../../lib/mdSafe'
 import { Markdown } from '../Markdown'
+import { parseMarkdown } from './tableModel'
 
 /** inline HTML tags drawn as formatting (the tags hide while the cursor is away) */
 const INLINE_HTML = new Set(['span', 'mark', 'u'])
@@ -356,34 +357,9 @@ const focusField = StateField.define<boolean>({
   },
 })
 
-/** Split a table row on unescaped pipes that aren't inside `code`. */
-function splitRow(line: string): string[] {
-  let s = line.trim()
-  if (s.startsWith('|')) s = s.slice(1)
-  if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1)
-  const cells: string[] = []
-  let cur = ''
-  let code = false
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i]
-    if (ch === '\\' && s[i + 1] === '|') {
-      cur += '|'
-      i++
-    } else if (ch === '`') {
-      code = !code
-      cur += ch
-    } else if (ch === '|' && !code) {
-      cells.push(cur.trim())
-      cur = ''
-    } else cur += ch
-  }
-  cells.push(cur.trim())
-  return cells
-}
-
 const SAFE_URL = /^(https?:|mailto:|\/)/i
 const INLINE =
-  /(`[^`]+`)|(!\[[^\]]*\]\([^)\s]+\))|(\[[^\]]+\]\([^)\s]+\))|(\*\*[^*]+\*\*|__[^_]+__)|(~~[^~]+~~)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)/
+  /(`[^`]+`)|(!\[[^\]]*\]\([^)\s]+\))|(\[[^\]]+\]\([^)\s]+\))|(\*\*[^*]+\*\*|__[^_]+__)|(~~[^~]+~~)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)|(<br\s*\/?>)|(<(span|mark|u)(?:\s[^<>]*)?>[\s\S]*?<\/\9>)/i
 
 /** Minimal inline Markdown for table cells, built as DOM nodes (never innerHTML). */
 function renderInline(text: string, parent: HTMLElement) {
@@ -420,6 +396,21 @@ function renderInline(text: string, parent: HTMLElement) {
       }
       renderInline(label, a)
       parent.append(a)
+    } else if (m[7]) {
+      parent.append(document.createElement('br'))
+    } else if (m[8]) {
+      // <span style="color:…">, <mark>, <u> around text: formatted, only with a safe style
+      const [, open, inner] = /^(<[^>]*>)([\s\S]*)<\/[a-z]+>$/i.exec(tok)!
+      const name = m[9].toLowerCase()
+      const style = safeStyle(/\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(open)?.slice(1, 3).find(Boolean))
+      if (name === 'span' && !style) parent.append(tok)
+      else {
+        const el = document.createElement(name)
+        if (style) el.setAttribute('style', style)
+        el.className = `cm-lp-html cm-lp-html-${name}`
+        renderInline(inner, el)
+        parent.append(el)
+      }
     } else {
       const el = document.createElement(m[4] ? 'strong' : m[5] ? 's' : 'em')
       renderInline(tok.slice(m[4] || m[5] ? 2 : 1, m[4] || m[5] ? -2 : -1), el)
@@ -439,11 +430,9 @@ class TableWidget extends WidgetType {
     return o.source === this.source
   }
   toDOM(view: EditorView) {
-    const lines = this.source.split('\n').filter((l) => l.trim())
-    const head = splitRow(lines[0] ?? '')
-    const align = splitRow(lines[1] ?? '').map((c) =>
-      c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : c.startsWith(':') ? 'left' : '',
-    )
+    const model = parseMarkdown(this.source)
+    const head = model?.header ?? []
+    const align = model?.align ?? []
     const wrap = document.createElement('div')
     wrap.className = 'cm-lp-tablewrap'
     const table = document.createElement('table')
@@ -456,9 +445,8 @@ class TableWidget extends WidgetType {
       thead.append(th)
     })
     const tbody = table.createTBody()
-    for (const line of lines.slice(2)) {
+    for (const cells of model?.rows ?? []) {
       const tr = tbody.insertRow()
-      const cells = splitRow(line)
       head.forEach((_, i) => {
         const td = tr.insertCell()
         if (align[i]) td.style.textAlign = align[i]
