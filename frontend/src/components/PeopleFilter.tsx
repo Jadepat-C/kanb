@@ -3,7 +3,10 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Member } from '../lib/types'
 import { avatarUrl } from '../lib/user'
+import { Chip } from './FilterBits'
 import { Avatar, Input } from './ui'
+
+export type PeopleRole = 'any' | 'assignee' | 'owner'
 
 const MAX_RECENT = 5
 const key = (boardId: string) => `kanb:recent-people:${boardId}`
@@ -19,18 +22,22 @@ function loadRecent(boardId: string): string[] {
 
 /**
  * "Whose cards" search: find board members by name or username and filter to the cards they're
- * assigned to or own. The last 5 people picked on this board are offered again before you type.
+ * assigned to, own, or either (`role`). The last 5 people picked on this board are offered again before you type.
  */
 export function PeopleFilter({
   boardId,
   members,
   selected,
   onChange,
+  role,
+  onRole,
 }: {
   boardId: string
   members: Member[]
   selected: string[]
   onChange: (ids: string[]) => void
+  role: PeopleRole
+  onRole: (r: PeopleRole) => void
 }) {
   const { t } = useTranslation()
   const [q, setQ] = useState('')
@@ -64,6 +71,13 @@ export function PeopleFilter({
 
   return (
     <div className="w-full space-y-1.5" data-testid="people-filter">
+      <div className="flex flex-wrap gap-1" role="group" aria-label={t('filter.whose')}>
+        {(['any', 'assignee', 'owner'] as PeopleRole[]).map((r) => (
+          <Chip key={r} active={role === r} onClick={() => onRole(r)}>
+            {t(`filter.role_${r}`)}
+          </Chip>
+        ))}
+      </div>
       {selected.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {selected.map((id) => {
@@ -131,7 +145,7 @@ export function PeopleFilter({
         </div>
       )}
       {term && rows.length === 0 && <div className="px-1 text-xs text-muted">{t('filter.noPeople')}</div>}
-      <div className="px-1 text-[11px] text-muted">{t('filter.peopleHint')}</div>
+      <div className="px-1 text-[11px] text-muted">{t(`filter.peopleHint_${role}`)}</div>
     </div>
   )
 }
