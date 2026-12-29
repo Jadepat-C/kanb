@@ -1,10 +1,10 @@
 import { autocompletion, type CompletionContext } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, indentWithTab, undo } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
-import { syntaxHighlighting } from '@codemirror/language'
+import { syntaxHighlighting, syntaxTree } from '@codemirror/language'
 import { classHighlighter } from '@lezer/highlight'
-import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state'
+import { Compartment, EditorSelection, EditorState, Prec, type Text } from '@codemirror/state'
 import { drawSelection, EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/view'
 import clsx from 'clsx'
 import {
@@ -30,6 +30,7 @@ import { fileUrl } from '../../lib/api'
 import { toast, toastError } from '../toast'
 import { applyColor, HIGHLIGHT_COLORS, TEXT_COLORS, type ColorKind } from './htmlFormat'
 import { liveHtmlBlocks, livePreview, liveTables, readOnlyLinks } from './livePreview'
+import { fromClipboard, serialize, type TableModel } from './tableModel'
 
 export type Uploader = (file: File, inline: boolean, onProgress: (pct: number) => void) => Promise<{ id: string; filename: string }>
 
@@ -192,6 +193,47 @@ function insertTable(view: EditorView, h1: string, h2: string) {
   return true
 }
 
+// ---------- pasting a table ----------
+
+/** A pasted table that was turned into Markdown: Ctrl+Z puts back the text as it was pasted, before undoing anything else. */
+const pastedTables = new WeakMap<EditorView, { at: number; replaced: string; from: number; to: number; table: string; plain: string }>()
+
+const inCode = (state: EditorState, pos: number) => {
+  for (let n: { name: string; parent: unknown } | null = syntaxTree(state).resolveInner(pos, -1); n; n = n.parent as typeof n) {
+    if (n.name === 'FencedCode' || n.name === 'CodeBlock' || n.name === 'InlineCode') return true
+  }
+  return false
+}
+
+const lineEmpty = (doc: Text, n: number) => n < 1 || n > doc.lines || !doc.line(n).text.trim()
+
+/** Replaces the selection with the table, as its own block with a blank line around it. */
+function pasteTable(view: EditorView, model: TableModel, plain: string) {
+  const { state } = view
+  const r = state.selection.main
+  const first = state.doc.lineAt(r.from)
+  const last = state.doc.lineAt(r.to)
+  const before = state.sliceDoc(first.from, r.from).trim()
+  const after = state.sliceDoc(r.to, last.to).trim()
+  const lead = before ? '\n\n' : lineEmpty(state.doc, first.number - 1) ? '' : '\n'
+  const table = serialize(model)
+  const tail = after ? '\n\n' : '\n'
+  const insert = lead + table + tail
+  pastedTables.set(view, { at: r.from, replaced: state.sliceDoc(r.from, r.to), from: r.from + lead.length, to: r.from + lead.length + table.length, table, plain })
+  view.dispatch({ changes: { from: r.from, to: r.to, insert }, selection: { anchor: r.from + insert.length }, userEvent: 'input.paste.table', scrollIntoView: true })
+  return true
+}
+
+/** Ctrl+Z straight after such a paste: undo it and paste the text as it was, so a table you didn't want costs one keystroke. */
+function undoTablePaste(view: EditorView) {
+  const p = pastedTables.get(view)
+  pastedTables.delete(view)
+  if (!p || view.state.sliceDoc(p.from, p.to) !== p.table) return false
+  undo(view)
+  view.dispatch({ changes: { from: p.at, to: p.at + p.replaced.length, insert: p.plain }, selection: { anchor: p.at + p.plain.length }, userEvent: 'input.paste' })
+  return true
+}
+
 function insertLink(view: EditorView) {
   const r = view.state.selection.main
   const text = view.state.sliceDoc(r.from, r.to)
@@ -326,15 +368,27 @@ export const LiveEditor = forwardRef<
               { key: 'Mod-Shift-x', run: (v) => wrap(v, '~~') },
             ]),
           ),
+          Prec.high(keymap.of([{ key: 'Mod-z', run: undoTablePaste }])),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           EditorView.updateListener.of((u) => {
+            // any other edit ends the "undo gives the plain text" offer
+            if (u.docChanged && !u.transactions.some((tr) => tr.isUserEvent('input.paste.table'))) pastedTables.delete(u.view)
             if (u.docChanged) propsRef.current.onChange?.(u.state.doc.toString())
             if (u.focusChanged && !u.view.hasFocus) propsRef.current.onBlur?.()
           }),
           EditorView.domEventHandlers({
             paste(e, view) {
+              if (view.state.readOnly) return false
+              // a table from a spreadsheet, a document or a web page (checked first: Excel also puts a picture of it on the clipboard)
+              const cd = e.clipboardData
+              const plain = cd?.getData('text/plain') ?? ''
+              const model = cd && !inCode(view.state, view.state.selection.main.from) ? fromClipboard(cd.getData('text/html'), plain) : null
+              if (model) {
+                e.preventDefault()
+                return pasteTable(view, model, plain)
+              }
               const files = [...(e.clipboardData?.files ?? [])]
-              if (files.length === 0 || view.state.readOnly) return false
+              if (files.length === 0) return false
               e.preventDefault()
               return insertFiles(view, files)
             },

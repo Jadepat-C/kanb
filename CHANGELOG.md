@@ -79,6 +79,12 @@ need configuration changes or break your data, and the image tag `:1` follows th
 - **Code blocks are coloured by language** in the editor and in the rendered view (`rust`, `js`, `python`, `sql`,
   `yaml` and more), in light and dark.
 
+- **Tables pasted from Excel, Google Sheets, Word, web pages or tab/comma-separated text become Markdown tables.**
+  Merged cells become empty cells, line breaks in a cell become `<br>`, a lone link keeps its link and `|` is
+  escaped. Text that isn't clearly a table (a sentence with a comma, indented code, a page with text around the table)
+  is pasted as usual, as is anything pasted into a code block. Ctrl+Z straight after a table paste gives back the
+  text as it was copied.
+
 ### Removed
 - `POST /api/me/tutorial` and the "Add tutorial board" menu item.
 
