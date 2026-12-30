@@ -286,7 +286,7 @@ body {
   opacity: 0;
   transition: opacity 0.12s, background-color 0.12s;
 }
-.cm-lp-copy { float: right; margin: -2px -4px 0 4px; vertical-align: top; }
+.cm-lp-copy { float: right; margin: -2px 6px 0 0; vertical-align: top; }
 .md-code { position: relative; }
 .md-copy { position: absolute; top: 6px; right: 6px; }
 .cm-lp-codeblock-first:hover .cm-lp-copy, .md-code:hover .md-copy, .cm-lp-copy:focus-visible, .md-copy:focus-visible { opacity: 1; }
