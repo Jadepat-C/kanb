@@ -15,8 +15,8 @@ It works in English and Thai, in light and dark, and on phones, tablets and desk
 
 - **Boards and cards:** columns with drag and drop and WIP limits; cards with Markdown, checklists, attachments,
   comments, labels, assignees, priority, dates, custom statuses and dependencies. Each card has Activity, Timesheet
-  and Details tabs. The editor folds headings and bullets, accepts safe HTML and turns pasted spreadsheet cells into
-  tables you edit as a grid.
+  and Details tabs. The editor folds headings and bullets, copies code blocks with one click, accepts safe HTML and
+  turns pasted spreadsheet cells into tables you edit as a grid.
 - **Views:** board, swimlanes, calendar, Gantt chart, analytics, a calendar across all your boards, and My day: what
   you need to do today across every board. Search (Ctrl+K) starts with the cards you opened last.
 - **Analytics:** throughput, lead and cycle time, burn-up, due dates ahead and workload, on a dashboard you can
