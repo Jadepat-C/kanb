@@ -271,6 +271,30 @@ body {
 .cm-lp-codeblock-last { border-radius: 0 0 6px 6px; padding-bottom: 4px !important; }
 .cm-lp-fence { color: var(--muted); }
 .cm-lp-lang { float: right; font-size: 0.8em; color: var(--muted); font-family: var(--font-sans); }
+/* copy buttons on code blocks: top right, quiet until the block is hovered (always shown on touch screens) */
+.cm-lp-copy, .md-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s, background-color 0.12s;
+}
+.cm-lp-copy { float: right; margin: -2px -4px 0 4px; vertical-align: top; }
+.md-code { position: relative; }
+.md-copy { position: absolute; top: 6px; right: 6px; }
+.cm-lp-codeblock-first:hover .cm-lp-copy, .md-code:hover .md-copy, .cm-lp-copy:focus-visible, .md-copy:focus-visible { opacity: 1; }
+.cm-lp-copy:hover, .md-copy:hover { background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); }
+.cm-lp-copy[data-done], .md-copy[data-done] { opacity: 1; color: var(--color-accent); }
+@media (hover: none) {
+  .cm-lp-copy, .md-copy { opacity: 0.7; }
+}
 .cm-lp-table { font-family: ui-monospace, 'IBM Plex Mono', monospace; font-size: 0.88em; }
 .cm-lp-tablewrap { overflow-x: auto; margin: 4px 0; cursor: text; }
 .cm-lp-tablerender { border-collapse: collapse; font-size: 0.95em; }

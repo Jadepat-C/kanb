@@ -7,6 +7,14 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
+## Unreleased
+
+### Added
+- **Copy button on code blocks.** A small copy icon at the top right of every code block copies its code, without the
+  three backticks, to the clipboard and shows a tick for a moment. It's there in the editor (next to the language tag,
+  without moving the cursor into the block) and in rendered text such as comments and public board links. It appears
+  when you hover the block and is always shown on touch screens. Works on plain `http` installs too.
+
 ## 0.6.0 (2026-12-29)
 
 ### Security

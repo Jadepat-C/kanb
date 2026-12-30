@@ -134,7 +134,7 @@ const en = {
     passwordChanged: 'Password changed. Other sessions were signed out.', uploadPicture: 'Upload picture', changePicture: 'Change picture', pictureHint: 'PNG, JPEG, WebP or GIF, up to 10 MB. Cropped to a square; photo location data is removed. Without a picture, your initials and colour are shown.', pictureSaved: 'Profile picture updated', pictureRemoved: 'Profile picture removed',
   },
   editor: {
-    heading: 'Heading', bold: 'Bold', italic: 'Italic', strike: 'Strikethrough', foldAll: 'Fold all headings and bullets', unfoldAll: 'Unfold all', code: 'Inline code', link: 'Link',
+    heading: 'Heading', bold: 'Bold', italic: 'Italic', strike: 'Strikethrough', copyCode: 'Copy code', copied: 'Copied', foldAll: 'Fold all headings and bullets', unfoldAll: 'Unfold all', code: 'Inline code', link: 'Link',
     bullets: 'Bulleted list', numbers: 'Numbered list', tasks: 'Checklist', quote: 'Quote', codeBlock: 'Code block', rule: 'Divider', table: 'Table', column: 'Column',
     tableTitle: 'Edit table', tableNew: 'Insert table', tableHeader: 'Header', addRow: 'Add row', addColumn: 'Add column', addRowBelow: 'Insert a row below',
     addColumnAfter: 'Insert a column to the right', deleteRow: 'Delete this row', deleteColumn: 'Delete this column', editMarkdown: 'Edit as Markdown',
@@ -951,7 +951,7 @@ const th: Dict = {
     passwordChanged: 'เปลี่ยนรหัสผ่านแล้ว อุปกรณ์อื่นถูกออกจากระบบ', uploadPicture: 'อัปโหลดรูป', changePicture: 'เปลี่ยนรูป', pictureHint: 'PNG, JPEG, WebP หรือ GIF ไม่เกิน 10 MB รูปจะถูกครอปเป็นสี่เหลี่ยมจัตุรัส และลบข้อมูลตำแหน่งในรูปออก หากไม่มีรูปจะแสดงอักษรย่อและสีของคุณ', pictureSaved: 'อัปเดตรูปโปรไฟล์แล้ว', pictureRemoved: 'ลบรูปโปรไฟล์แล้ว',
   },
   editor: {
-    heading: 'หัวข้อ', bold: 'ตัวหนา', italic: 'ตัวเอียง', strike: 'ขีดฆ่า', foldAll: 'พับหัวข้อและรายการทั้งหมด', unfoldAll: 'กางทั้งหมด', code: 'โค้ด', link: 'ลิงก์',
+    heading: 'หัวข้อ', bold: 'ตัวหนา', italic: 'ตัวเอียง', strike: 'ขีดฆ่า', copyCode: 'คัดลอกโค้ด', copied: 'คัดลอกแล้ว', foldAll: 'พับหัวข้อและรายการทั้งหมด', unfoldAll: 'กางทั้งหมด', code: 'โค้ด', link: 'ลิงก์',
     bullets: 'รายการจุด', numbers: 'รายการตัวเลข', tasks: 'เช็กลิสต์', quote: 'อ้างอิง', codeBlock: 'บล็อกโค้ด', rule: 'เส้นคั่น', table: 'ตาราง', column: 'คอลัมน์',
     tableTitle: 'แก้ไขตาราง', tableNew: 'แทรกตาราง', tableHeader: 'หัวคอลัมน์', addRow: 'เพิ่มแถว', addColumn: 'เพิ่มคอลัมน์', addRowBelow: 'แทรกแถวด้านล่าง',
     addColumnAfter: 'แทรกคอลัมน์ทางขวา', deleteRow: 'ลบแถวนี้', deleteColumn: 'ลบคอลัมน์นี้', editMarkdown: 'แก้ไขเป็น Markdown',

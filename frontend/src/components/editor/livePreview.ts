@@ -8,6 +8,8 @@ import { EditorState, Facet, StateEffect, StateField, type Range } from '@codemi
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { copyText } from '../../lib/clipboard'
+import i18n from '../../lib/i18n'
 import { balancedHtml, safeStyle } from '../../lib/mdSafe'
 import { Markdown } from '../Markdown'
 import { parseMarkdown } from './tableModel'
@@ -96,6 +98,51 @@ class BulletWidget extends WidgetType {
     s.className = 'cm-lp-bullet'
     s.textContent = '•'
     return s
+  }
+}
+
+const COPY_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
+const CHECK_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
+
+/** "Copy" button at the top right of a fenced code block: copies the code without the fences. */
+class CopyCodeWidget extends WidgetType {
+  readonly from: number
+  readonly to: number
+  constructor(from: number, to: number) {
+    super()
+    this.from = from
+    this.to = to
+  }
+  eq(o: CopyCodeWidget) {
+    return o.from === this.from && o.to === this.to
+  }
+  toDOM(view: EditorView) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'cm-lp-copy'
+    b.title = i18n.t('editor.copyCode')
+    b.setAttribute('aria-label', b.title)
+    b.innerHTML = COPY_ICON
+    // no focus or cursor move: the cursor entering the block would show its fences
+    b.addEventListener('mousedown', (e) => e.preventDefault())
+    b.addEventListener('click', async (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const code = view.state.sliceDoc(this.from, Math.min(this.to, view.state.doc.length))
+      if (!(await copyText(code))) return
+      b.innerHTML = CHECK_ICON
+      b.title = i18n.t('editor.copied')
+      b.dataset.done = '1'
+      window.setTimeout(() => {
+        b.innerHTML = COPY_ICON
+        b.title = i18n.t('editor.copyCode')
+        delete b.dataset.done
+      }, 1500)
+    })
+    return b
+  }
+  ignoreEvent() {
+    return true
   }
 }
 
@@ -258,6 +305,8 @@ function build(view: EditorView): DecorationSet {
               const info = node.node.getChild('CodeInfo')
               for (const c of node.node.getChildren('CodeMark')) out.push((editing ? mark('cm-lp-fence') : hide).range(c.from, c.to))
               if (info) out.push((editing ? mark('cm-lp-fence') : mark('cm-lp-lang')).range(info.from, info.to))
+              const code = node.node.getChild('CodeText')
+              if (code) out.push(Decoration.widget({ widget: new CopyCodeWidget(code.from, code.to), side: -1 }).range(node.from))
             }
             return false
           }

@@ -1,11 +1,14 @@
 import clsx from 'clsx'
-import { memo, useEffect, useState } from 'react'
+import { Check, Copy } from 'lucide-react'
+import { memo, useEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import ReactMarkdown from 'react-markdown'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import remarkGfm from 'remark-gfm'
 import type { Processor } from 'unified'
 import type { PluggableList } from 'unified'
+import { copyText } from '../lib/clipboard'
 import { rehypeVisibleUnknownHtml, schema } from '../lib/mdSafe'
 
 // Raw HTML is accepted like in Obsidian, but only the tags in lib/mdSafe.ts and always sanitized (no scripts, handlers or
@@ -66,6 +69,35 @@ export function toggleTask(md: string, index: number): string {
   })
 }
 
+/** The text inside a hast node, for the copy button. */
+function hastText(n: unknown): string {
+  const x = n as { type?: string; value?: string; children?: unknown[] }
+  if (x.type === 'text') return x.value ?? ''
+  return (x.children ?? []).map(hastText).join('')
+}
+
+/** A code block with a copy button in its top-right corner (always visible on touch screens). */
+function CodeBlock({ node, children, ...p }: ComponentPropsWithoutRef<'pre'> & { node?: unknown }) {
+  const { t } = useTranslation()
+  const [done, setDone] = useState(false)
+  const timer = useRef<number>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const copy = async () => {
+    if (!(await copyText(hastText(node).replace(/\n$/, '')))) return
+    setDone(true)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setDone(false), 1500)
+  }
+  return (
+    <div className="md-code">
+      <pre {...p}>{children}</pre>
+      <button type="button" className="md-copy" data-done={done || undefined} onClick={(e) => { e.stopPropagation(); void copy() }} title={t(done ? 'editor.copied' : 'editor.copyCode')} aria-label={t('editor.copyCode')}>
+        {done ? <Check size={14} /> : <Copy size={14} />}
+      </button>
+    </div>
+  )
+}
+
 export const Markdown = memo(function Markdown({
   source,
   onToggleTask,
@@ -89,6 +121,7 @@ export const Markdown = memo(function Markdown({
         remarkRehypeOptions={{ allowDangerousHtml: true }}
         rehypePlugins={[...REHYPE, rehypeTaskIndex, ...hl]}
         components={{
+          pre: CodeBlock,
           a: ({ node: _n, ...p }) => <a {...p} href={file(p.href)} target="_blank" rel="noopener noreferrer" />,
           img: ({ node: _n, ...p }) => <img {...p} src={file(p.src)} loading="lazy" />,
           input: ({ node, ...p }) => {
