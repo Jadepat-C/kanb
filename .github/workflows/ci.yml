@@ -82,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the first release, and the newest one (whatever it is when this runs)
+        # the first release, and the newest one with a published image (whatever it is when this runs)
         from: [first, latest]
     steps:
       - uses: actions/checkout@v7
@@ -103,5 +103,15 @@ jobs:
         working-directory: backend
       - name: Old release → this build, same data
         run: |
-          if [ "${{ matrix.from }}" = first ]; then from=0.1.0; else from=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ | sed 's/^v//'); fi
+          if [ "${{ matrix.from }}" = first ]; then
+            from=0.1.0
+          else
+            # the newest release that has an image: a tag whose image build failed was never installed by anyone
+            from=
+            for tag in $(git tag --merged HEAD^ --sort=-v:refname --list 'v*'); do
+              if docker buildx imagetools inspect "ghcr.io/jadepat-c/kanb:${tag#v}" > /dev/null; then from=${tag#v}; break; fi
+              echo "::warning::$tag has no readable image on ghcr.io, trying the release before it"
+            done
+            if [ -z "$from" ]; then echo "no released image found"; exit 1; fi
+          fi
           dev/upgrade-test.sh "$from"
