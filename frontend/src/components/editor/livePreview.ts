@@ -306,7 +306,8 @@ function build(view: EditorView): DecorationSet {
               for (const c of node.node.getChildren('CodeMark')) out.push((editing ? mark('cm-lp-fence') : hide).range(c.from, c.to))
               if (info) out.push((editing ? mark('cm-lp-fence') : mark('cm-lp-lang')).range(info.from, info.to))
               const code = node.node.getChild('CodeText')
-              if (code) out.push(Decoration.widget({ widget: new CopyCodeWidget(code.from, code.to), side: -1 }).range(node.from))
+              // after the language tag in the document, so it floats to the tag's left
+              if (code) out.push(Decoration.widget({ widget: new CopyCodeWidget(code.from, code.to), side: 1 }).range(state.doc.lineAt(node.from).to))
             }
             return false
           }
