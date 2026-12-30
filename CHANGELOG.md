@@ -7,7 +7,7 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
-## Unreleased
+## 0.6.1 (2026-12-30)
 
 ### Added
 - **Copy button on code blocks.** A small copy icon at the top right of every code block copies its code, without the
