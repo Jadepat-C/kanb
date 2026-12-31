@@ -445,7 +445,7 @@ export function Gantt({
                 <div className="absolute flex w-full border-b border-line bg-black/[0.03] dark:bg-white/[0.04]" style={{ top: HEAD + i * ROW, height: ROW }}>
                   <button
                     onClick={() => setCollapsed(open ? [...collapsed, r.list.id] : collapsed.filter((x) => x !== r.list.id))}
-                    className="sticky left-0 z-20 flex items-center gap-1.5 border-r border-line bg-[color-mix(in_srgb,var(--surface)_94%,var(--text))] px-2 text-left text-xs font-semibold cursor-pointer"
+                    className="sticky left-0 z-[25] flex items-center gap-1.5 border-r border-line bg-[color-mix(in_srgb,var(--surface)_94%,var(--text))] px-2 text-left text-xs font-semibold cursor-pointer"
                     style={{ width: LEFT, minWidth: LEFT }}
                   >
                     <ChevronRight size={13} className={clsx('shrink-0 transition-transform', open && 'rotate-90')} />
@@ -482,7 +482,7 @@ export function Gantt({
             const label = (
               <button
                 onClick={() => onOpen(c.id)}
-                className="sticky left-0 z-20 flex items-center gap-1.5 border-r border-line bg-surface px-3 text-left text-xs hover:bg-[color-mix(in_srgb,var(--surface)_92%,var(--text))] cursor-pointer"
+                className="sticky left-0 z-[25] flex items-center gap-1.5 border-r border-line bg-surface px-3 text-left text-xs hover:bg-[color-mix(in_srgb,var(--surface)_92%,var(--text))] cursor-pointer"
                 style={{ width: LEFT, minWidth: LEFT }}
                 title={`#${c.number} ${c.title}`}
               >
@@ -588,7 +588,7 @@ export function Gantt({
               </div>
             )
           })}
-          {/* dependency arrows */}
+          {/* dependency arrows (z-20: above the bars, below the frozen card column z-25 and the date header z-30) */}
           <svg className="pointer-events-none absolute z-20 overflow-visible" style={{ left: LEFT, top: HEAD }} width={W} height={H}>
             <defs>
               <marker id="g-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
