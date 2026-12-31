@@ -7,6 +7,14 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
+## 0.6.3 (2027-01-01)
+
+### Fixed
+- **Gantt view:** dependency lines no longer show through the thin border between rows in the frozen card column.
+  0.6.2 put the card titles above the lines, but the 1px row borders are not part of the titles, so a line running
+  along a row boundary (or crossing it) still showed there as a thin stroke or small ticks. The card column now covers
+  those borders too.
+
 ## 0.6.2 (2026-12-31)
 
 ### Fixed
