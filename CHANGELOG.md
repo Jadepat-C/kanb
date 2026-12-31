@@ -7,6 +7,13 @@ app starts; a release only needs a configuration change when it says so under **
 Kanb follows [semantic versioning](https://semver.org/) from 1.0.0 on: updates within one major version (1.x) never
 need configuration changes or break your data, and the image tag `:1` follows them.
 
+## 0.6.2 (2026-12-31)
+
+### Fixed
+- **Gantt view:** the dependency lines and arrowheads are no longer drawn on top of the frozen card column. When a
+  link ran to or from a bar scrolled off to the left, its line showed across the card titles; the titles now stay
+  above the lines, and the date header above both.
+
 ## 0.6.1 (2026-12-30)
 
 ### Added
